@@ -21,44 +21,44 @@ export interface NavItemSpec {
 export const WORKBENCH_NAV_ITEMS: readonly NavItemSpec[] = [
   {
     id: 'overview',
-    label: 'Command Overview',
+    label: 'Start & Platform Map',
     shortcut: '1',
-    subtitle: 'Architecture & boot',
+    subtitle: 'Overview & 26 modules',
     icon: LayoutGrid,
   },
   {
     id: 'mission-control',
-    label: 'Mission Control',
+    label: 'Approvals & Kill Switch',
     shortcut: '2',
-    subtitle: 'Approvals & safety',
+    subtitle: 'Review changes & AI limits',
     icon: ShieldCheck,
   },
   {
     id: 'dual-surface',
-    label: 'Dual-Surface Studio',
+    label: 'Human & Agent Preview',
     shortcut: '3',
-    subtitle: 'Human ↔ Agent compiler',
+    subtitle: 'One source → Web + AI',
     icon: Layers,
   },
   {
     id: 'migration',
-    label: 'DXP Migration',
+    label: 'Legacy Site Migration',
     shortcut: '4',
-    subtitle: 'Legacy CMS migration',
+    subtitle: 'Import CMS & shift traffic',
     icon: ArrowLeftRight,
   },
   {
     id: 'company',
-    label: 'Autonomous Company',
+    label: 'AI Company Divisions',
     shortcut: '5',
-    subtitle: '4 autonomous divisions',
+    subtitle: '4 autonomous teams',
     icon: Bot,
   },
   {
     id: 'extensions',
-    label: 'Extensions & Hot-Swap',
+    label: 'Live Plugin Upgrades',
     shortcut: '6',
-    subtitle: 'Live extension swaps',
+    subtitle: 'Zero-downtime swaps',
     icon: Puzzle,
   },
 ] as const;
@@ -151,36 +151,30 @@ export function SidebarRail({
             aria-hidden="true"
           />
           <span>
-            {totalSubsystems} Subsystems · {contractCount} Contracts
+            {onlineCount} of {totalSubsystems} Modules Online
           </span>
         </div>
 
         <div className="oc-sidebar-stat">
-          <span>KERNEL TOPOLOGY</span>
-          <strong>L0 → L4</strong>
+          <span>FROZEN / HALTED</span>
+          <strong
+            style={{
+              color: frozenCount > 0 ? 'var(--status-critical)' : 'var(--status-nominal)',
+            }}
+          >
+            {frozenCount}
+          </strong>
         </div>
 
-        {subsystems.length > 0 ? (
-          <div className="oc-sidebar-stat">
-            <span>ONLINE / FROZEN</span>
-            <strong>
-              <span style={{ color: 'var(--status-nominal)' }}>{onlineCount}</span>
-              {' / '}
-              <span
-                style={{
-                  color: frozenCount > 0 ? 'var(--status-critical)' : 'var(--text-muted)',
-                }}
-              >
-                {frozenCount}
-              </span>
-            </strong>
-          </div>
-        ) : null}
+        <div className="oc-sidebar-stat">
+          <span>CORE SECURITY</span>
+          <strong style={{ color: 'var(--status-nominal)' }}>LOCKED</strong>
+        </div>
 
         {typeof frontierEpoch === 'number' ? (
           <div className="oc-sidebar-stat">
-            <span>FRONTIER EPOCH</span>
-            <strong>#{frontierEpoch}</strong>
+            <span>CONTRACTS ACTIVE</span>
+            <strong>{contractCount}</strong>
           </div>
         ) : null}
       </footer>

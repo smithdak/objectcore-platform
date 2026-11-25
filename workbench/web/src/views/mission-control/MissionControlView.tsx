@@ -17,7 +17,7 @@ import {
   WorkbenchApiError,
 } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
+import { GuideBanner, PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
 import { AutonomyDial } from './AutonomyDial.js';
 import { BlastRadiusGraph } from './BlastRadiusGraph.js';
 import { SignOffFsmDiagram } from './SignOffFsmDiagram.js';
@@ -168,13 +168,51 @@ export function MissionControlView({
     }
   };
 
+  const hasCustodian1 = dossier.collected_signer_ids.some((id) =>
+    id.includes('custodian-1'),
+  );
+  const guideState = isTripped
+    ? {
+        step: 'KILL SWITCH ACTIVE',
+        tone: 'critical' as const,
+        message:
+          'Emergency freeze is engaged and AI autonomy is clamped to A0. Click "Human Reset" inside the Kill Switch panel below (or test a blocked Agent Reset first).',
+      }
+    : dossier.fsm_state === 'Approved'
+      ? {
+          step: 'APPROVED',
+          tone: 'nominal' as const,
+          message:
+            'Two independent reviewers signed off! You can test raising AI Autonomy below or click "New Change Proposal" to review another change.',
+        }
+      : dossier.fsm_state === 'Rejected'
+        ? {
+            step: 'VETOED',
+            tone: 'critical' as const,
+            message:
+              'Proposal rejected cleanly. Click "New Change Proposal" to open a fresh change review.',
+          }
+        : !hasCustodian1
+          ? {
+              step: 'STEP 1 OF 2',
+              tone: 'neutral' as const,
+              message:
+                'Click "1. Sign as Custodian 1" below to record the first independent human approval, or test Separation of Duties by clicking "Test Blocked Self-Approval".',
+            }
+          : {
+              step: 'STEP 2 OF 2',
+              tone: 'caution' as const,
+              message:
+                'One signature collected! Now click "2. Sign as Signer 2" to complete the 2-of-2 human approval quorum.',
+            };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
       <ViewHeader
         index="02"
-        category="GOVERNANCE & SAFETY · S09"
-        title="Human Quorum & Safety Controls"
-        description="Inspect a change dossier's blast radius, collect independent human approvals, calibrate AI autonomy, or engage emergency isolation."
+        category="APPROVALS & SAFETY CONTROLS"
+        title="Approvals & Kill Switch"
+        description="Review what a proposed change will affect, require two independent human sign-offs before launch, set AI autonomy limits, or freeze everything instantly."
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill status={dossier.fsm_state} dot />
@@ -185,99 +223,19 @@ export function MissionControlView({
               disabled={assembling}
             >
               <FilePlus2 size={13} />
-              {assembling ? 'Assembling Dossier…' : 'Assemble Fresh Dossier'}
+              {assembling ? 'Creating Proposal…' : 'New Change Proposal'}
             </button>
           </div>
         }
       />
 
-      {/* Top Cockpit Bar: Active Dossier Summary */}
-      <PanelCard
-        title={`S09 Mission Control · ${dossier.title}`}
-        subtitle={`Dossier: ${dossier.dossier_id} · Proposer: ${dossier.proposer_id} · Ceremony: ${dossier.ceremony_kind}`}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div
-            className="oc-mono"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 16,
-              flexWrap: 'wrap',
-              fontSize: 11.5,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <span>
-              QUORUM:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
-                {dossier.collected_signer_ids.length} / {dossier.required_quorum_m}
-              </strong>
-            </span>
-            <span>
-              BLAST TIER:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
-                {dossier.blast_radius.computed_tier} ({dossier.blast_radius.impact_score_bps} bps)
-              </strong>
-            </span>
-            <span>
-              RECEIPTS:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>{dossier.receipt_count}</strong>
-            </span>
-            <span>
-              CHAIN:{' '}
-              <strong
-                style={{
-                  color: dossier.chain_verified
-                    ? 'var(--status-nominal)'
-                    : 'var(--status-critical)',
-                }}
-              >
-                {dossier.chain_verified ? 'VERIFIED' : 'INVALID'}
-              </strong>
-            </span>
-          </div>
+      <GuideBanner
+        step={guideState.step}
+        tone={guideState.tone}
+        message={guideState.message}
+      />
 
-          {assembleNotice ? (
-            <span
-              className="oc-mono"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 11,
-                color: 'var(--status-nominal)',
-              }}
-            >
-              <CheckCircle2 size={13} />
-              {assembleNotice}
-            </span>
-          ) : null}
-        </div>
-      </PanelCard>
-
-      {/* Row 1: BlastRadiusGraph + SignOffFsmDiagram */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: 'var(--space-4)',
-          alignItems: 'stretch',
-        }}
-      >
-        <BlastRadiusGraph blastRadius={dossier.blast_radius} dossierId={dossier.dossier_id} />
-        <SignOffFsmDiagram dossier={dossier} />
-      </div>
-
-      {/* Row 2: Quorum Sign-Off Ceremony Desk (Left) + AutonomyDial & GlobalCircuitBreaker (Right) */}
+      {/* Row 1 (Above the Fold): Actionable Approval Desk + Autonomy Limit + Kill Switch */}
       <div
         style={{
           display: 'grid',
@@ -286,13 +244,13 @@ export function MissionControlView({
           alignItems: 'start',
         }}
       >
-        {/* Quorum Sign-Off Ceremony Desk */}
+        {/* Approve or Reject Proposed Change */}
         <PanelCard
-          title="Quorum Sign-Off Ceremony Desk (OC-CTR-CTRL-002)"
-          subtitle="M-of-N HUMAN_ROOT attestation · Separation of Duties (INV-CTRL-007) blocks proposer self-approval"
+          title={`Review Change · ${dossier.title}`}
+          subtitle={`Two independent human approvals required · Impact: ${dossier.blast_radius.computed_tier} (${(dossier.blast_radius.impact_score_bps / 100).toFixed(1)}%) · Proposers cannot approve their own change`}
           actions={
             <StatusPill
-              status={`${dossier.collected_signer_ids.length}/${dossier.required_quorum_m} SIGNERS`}
+              status={`${dossier.collected_signer_ids.length}/${dossier.required_quorum_m} APPROVED`}
               tone={
                 dossier.fsm_state === 'Approved'
                   ? 'nominal'
@@ -430,8 +388,8 @@ export function MissionControlView({
                         : hasCustodian1
                           ? 'Custodian 1 · Signed ✓'
                           : isC1Next
-                            ? '1. Custodian 1 · Approve'
-                            : 'Custodian 1 · Approve'}
+                            ? '1. Sign as Custodian 1'
+                            : 'Sign as Custodian 1'}
                     </span>
                   </button>
 
@@ -456,8 +414,8 @@ export function MissionControlView({
                         : hasSigner2
                           ? 'Signer 2 · Signed ✓'
                           : isS2Next
-                            ? '2. Signer 2 · Complete Quorum'
-                            : 'Signer 2 · Approve'}
+                            ? '2. Sign as Signer 2'
+                            : 'Sign as Signer 2'}
                     </span>
                   </button>
 
@@ -471,13 +429,13 @@ export function MissionControlView({
                       whiteSpace: 'normal',
                       textAlign: 'center',
                     }}
-                    title="Veto and reject this dossier cleanly"
+                    title="Veto and reject this proposal cleanly"
                     disabled={pendingVote !== null || isTerminal}
                     onClick={() => handleVote('custodian1-reject', 'custodian1', 'REJECT')}
                   >
                     <XCircle size={14} style={{ flexShrink: 0 }} />
                     <span>
-                      {pendingVote === 'custodian1-reject' ? 'Rejecting…' : 'Reject Dossier (Veto)'}
+                      {pendingVote === 'custodian1-reject' ? 'Rejecting…' : 'Reject Proposal'}
                     </span>
                   </button>
 
@@ -494,15 +452,15 @@ export function MissionControlView({
                       backgroundColor: 'var(--status-caution-dim)',
                       color: '#FCD34D',
                     }}
-                    title="Exercise Separation of Duties (SoD) gate by attempting proposer self-approval"
+                    title="Exercise Separation of Duties gate by attempting proposer self-approval"
                     disabled={pendingVote !== null}
                     onClick={() => handleVote('proposer-self-approve', 'proposer', 'APPROVE')}
                   >
                     <UserX size={14} style={{ flexShrink: 0 }} />
                     <span>
                       {pendingVote === 'proposer-self-approve'
-                        ? 'Testing SoD Gate…'
-                        : 'Test Proposer SoD Veto'}
+                        ? 'Testing Rule…'
+                        : 'Test Blocked Self-Approval'}
                     </span>
                   </button>
                 </div>
@@ -584,15 +542,15 @@ export function MissionControlView({
           />
 
           <PanelCard
-            title="GlobalCircuitBreaker · Emergency Isolation (INV-CTRL-008)"
+            title="Emergency Kill Switch"
             subtitle={
               isTripped
-                ? `FROZEN (${snapshot.breaker_reason ?? 'OPERATOR_DRIFT_FREEZE'}) · ${frozenL4Count} L4 subsystems halted`
-                : 'Armed & nominal · Trip to freeze L4 & clamp autonomy to A0'
+                ? `FROZEN (${snapshot.breaker_reason ?? 'OPERATOR_DRIFT_FREEZE'}) · ${frozenL4Count} AI divisions halted`
+                : 'Armed & ready · Instantly halt all AI divisions & clamp autonomy to A0'
             }
             actions={
               <StatusPill
-                status={snapshot.breaker_state}
+                status={isTripped ? 'FROZEN' : 'ARMED'}
                 tone={isTripped ? 'critical' : 'nominal'}
                 dot
                 pulse={isTripped}
@@ -609,10 +567,10 @@ export function MissionControlView({
                 >
                   <AlertOctagon size={13} />
                   {breakerBusy === 'trip'
-                    ? 'Tripping Breaker…'
+                    ? 'Freezing System…'
                     : isTripped
-                      ? 'Breaker Tripped (A0)'
-                      : 'Trip Breaker (Freeze L4)'}
+                      ? 'System Frozen (A0)'
+                      : 'Freeze All AI Now'}
                 </button>
 
                 <button
@@ -625,22 +583,22 @@ export function MissionControlView({
                   }}
                   disabled={breakerBusy !== null}
                   onClick={() => handleResetBreaker('agent')}
-                  title="Proves E_CTRL_AGENT_RESET_FORBIDDEN when an autonomous agent attempts reset"
+                  title="Proves an AI agent cannot unfreeze the kill switch itself"
                 >
                   <ShieldAlert size={13} />
-                  {breakerBusy === 'agent' ? 'Testing Agent Reset…' : 'Test Agent Reset'}
+                  {breakerBusy === 'agent' ? 'Testing…' : 'Test AI Self-Reset (Blocked)'}
                 </button>
 
                 <button
                   type="button"
-                  className="oc-btn oc-btn--sm oc-btn--nominal"
+                  className={`oc-btn oc-btn--sm ${isTripped ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
                   disabled={breakerBusy !== null || !isTripped}
                   onClick={() => handleResetBreaker('human')}
                 >
                   <ShieldCheck size={13} />
                   {breakerBusy === 'human'
-                    ? 'Resetting via Quorum…'
-                    : 'Human M-of-N Quorum Reset'}
+                    ? 'Unlocking…'
+                    : 'Human Quorum Reset'}
                 </button>
               </div>
 
@@ -681,6 +639,19 @@ export function MissionControlView({
             </div>
           </PanelCard>
         </div>
+      </div>
+
+      {/* Row 2 (Visual Proof Diagrams): Impact Map & Approval Lifecycle */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: 'var(--space-4)',
+          alignItems: 'stretch',
+        }}
+      >
+        <BlastRadiusGraph blastRadius={dossier.blast_radius} dossierId={dossier.dossier_id} />
+        <SignOffFsmDiagram dossier={dossier} />
       </div>
     </div>
   );

@@ -51,6 +51,10 @@ function summarizePayload(payload: unknown): string {
     const mode = typeof p.mode === 'string' ? p.mode : 'envelope';
     return `admitted=${p.admitted} (${mode})`;
   }
+  if (typeof p.passed === 'boolean' && p.report && typeof p.report === 'object') {
+    const rep = p.report as Record<string, unknown>;
+    return `claims_verified=${String(rep.verified_claim_count ?? 0)} closed=${String(rep.all_closed ?? p.passed)}`;
+  }
   if (typeof p.tenant_id === 'string') return `tenant=${p.tenant_id}`;
   if (typeof p.summary === 'string') return p.summary;
   if (typeof p.dossier_id === 'string') return `dossier=${p.dossier_id}`;

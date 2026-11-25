@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertOctagon, ChevronDown, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { resetBreaker, setCoord, tripBreaker } from '../api/client.js';
-import type { AutonomyTier, BrlcCoord, WorkbenchSnapshot } from '../api/types.js';
+import type { AutonomyTier, BrlcCoord, WorkbenchSnapshot, WorkbenchViewId } from '../api/types.js';
 import { DigestBadge, StatusPill } from './Primitives.js';
 
 export interface TopTelemetryRibbonProps {
@@ -10,6 +10,9 @@ export interface TopTelemetryRibbonProps {
   onChangeCoord?: (coord: BrlcCoord) => void | Promise<void>;
   onTripBreaker?: (reason?: string) => void | Promise<void>;
   onResetBreaker?: () => void | Promise<void>;
+  onNavigate?: (view: WorkbenchViewId) => void;
+  showSpecs?: boolean;
+  onToggleSpecs?: () => void;
   busy?: boolean;
 }
 
@@ -65,6 +68,9 @@ export function TopTelemetryRibbon({
   onChangeCoord,
   onTripBreaker,
   onResetBreaker,
+  onNavigate,
+  showSpecs = false,
+  onToggleSpecs,
   busy = false,
 }: TopTelemetryRibbonProps) {
   const [openPopover, setOpenPopover] = useState<'tcb' | 'brlc' | 'breaker' | null>(null);
@@ -201,8 +207,8 @@ export function TopTelemetryRibbon({
             <circle cx="12" cy="12" r="1.6" fill="#3B82F6" />
           </svg>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-            <span className="oc-brand-wordmark">OBJECTCORE.AI</span>
-            <span className="oc-brand-sub">L0–L4</span>
+            <span className="oc-brand-wordmark">OBJECTCORE</span>
+            {showSpecs ? <span className="oc-brand-sub">L0–L4</span> : null}
           </div>
         </div>
 
@@ -212,13 +218,13 @@ export function TopTelemetryRibbon({
             className={`oc-tcb-trigger ${isTripped ? 'is-frozen' : ''}`}
             onClick={() => setOpenPopover((prev) => (prev === 'tcb' ? null : 'tcb'))}
             aria-expanded={openPopover === 'tcb'}
-            title="Inspect L0 Trust Anchor & RevocationFrontier"
+            title="Inspect Core Security Lock & Cryptographic Anchor"
           >
             <span
               className={`oc-live-dot ${isTripped ? 'oc-live-dot--critical' : ''}`}
               aria-hidden="true"
             />
-            <span>L0 TCB: {isTripped ? 'FROZEN' : 'VERIFIED'}</span>
+            <span>{isTripped ? 'Core Frozen' : 'Core Locked'}</span>
             <ChevronDown size={11} strokeWidth={2} />
           </button>
 
@@ -283,16 +289,20 @@ export function TopTelemetryRibbon({
             }}
             aria-expanded={openPopover === 'brlc'}
             aria-label="Open 4D BRLC Lattice Coordinate selector"
-            title="Switch active Brand × Region × Locale × Channel lattice coordinate"
+            title="Switch active market, language, and channel"
           >
-            <span style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }}>BRLC</span>
-            <span>{snapshot.coord.brand}</span>
-            <span style={{ color: 'var(--text-muted)' }}>·</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }}>Region</span>
             <span style={{ color: '#93c5fd' }}>
-              {snapshot.coord.region} / {snapshot.coord.locale}
+              {snapshot.coord.region} · {snapshot.coord.locale}
             </span>
             <span style={{ color: 'var(--text-muted)' }}>·</span>
-            <span style={{ color: 'var(--text-secondary)' }}>{snapshot.coord.channel}</span>
+            <span style={{ color: 'var(--text-secondary)' }}>
+              {snapshot.coord.channel === 'human_web'
+                ? 'Web'
+                : snapshot.coord.channel === 'agent_mcp'
+                  ? 'Agent MCP'
+                  : 'API'}
+            </span>
             <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
           </button>
 
@@ -471,22 +481,28 @@ export function TopTelemetryRibbon({
         </div>
       </div>
 
-      {/* Right: TX Counter + Autonomy Tier + Hardware Circuit Breaker */}
+      {/* Right: Optional TX Counter + Clickable Autonomy + Kill Switch + Specs Toggle */}
       <div className="oc-ribbon-group">
-        <div className="oc-tx-counter" title="Monotonic Bitemporal Lattice TX Counter">
-          <span style={{ color: 'var(--text-muted)' }}>TX</span>
-          <strong>#{String(snapshot.tx_counter).padStart(5, '0')}</strong>
-        </div>
+        {showSpecs ? (
+          <div className="oc-tx-counter" title="Monotonic Bitemporal Lattice TX Counter">
+            <span style={{ color: 'var(--text-muted)' }}>TX</span>
+            <strong>#{String(snapshot.tx_counter).padStart(5, '0')}</strong>
+          </div>
+        ) : null}
 
-        <div
+        <button
+          type="button"
           className="oc-autonomy-chip"
-          style={autonomyStyle}
-          title={`Autonomy Tier ${snapshot.autonomy_tier} (Ceiling ${snapshot.autonomy_ceiling})`}
+          style={{ ...autonomyStyle, cursor: onNavigate ? 'pointer' : 'default' }}
+          onClick={() => onNavigate?.('mission-control')}
+          title={`AI Autonomy Tier ${snapshot.autonomy_tier} (Max Safe Ceiling ${snapshot.autonomy_ceiling}) — click to adjust`}
         >
-          <span>AUTO</span>
+          <span>Autonomy:</span>
           <span>{snapshot.autonomy_tier}</span>
-          <span style={{ opacity: 0.65, fontSize: 10 }}>/ {snapshot.autonomy_ceiling}</span>
-        </div>
+          {showSpecs ? (
+            <span style={{ opacity: 0.65, fontSize: 10 }}>/ {snapshot.autonomy_ceiling}</span>
+          ) : null}
+        </button>
 
         <div ref={breakerRef} style={{ position: 'relative' }}>
           <button
@@ -503,7 +519,7 @@ export function TopTelemetryRibbon({
             ) : (
               <ShieldCheck size={13} strokeWidth={2.2} />
             )}
-            <span>{isTripped ? 'TRIPPED FROZEN' : 'ARMED NOMINAL'}</span>
+            <span>{isTripped ? 'Kill Switch: Frozen' : 'Kill Switch: Armed'}</span>
           </button>
 
           {openPopover === 'breaker' ? (
@@ -624,6 +640,18 @@ export function TopTelemetryRibbon({
             </div>
           ) : null}
         </div>
+
+        {onToggleSpecs ? (
+          <button
+            type="button"
+            className={`oc-btn oc-btn--xs oc-mono ${showSpecs ? 'oc-btn--cta' : ''}`}
+            onClick={onToggleSpecs}
+            title="Show or hide protocol transaction counters & engineering codes"
+            aria-pressed={showSpecs}
+          >
+            Specs
+          </button>
+        ) : null}
       </div>
     </header>
   );

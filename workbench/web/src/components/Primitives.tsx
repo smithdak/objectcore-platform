@@ -164,6 +164,58 @@ export function ViewHeader({ index, category, title, description, right }: ViewH
   );
 }
 
+export interface GuideBannerProps {
+  step?: string;
+  message: string;
+  action?: ReactNode;
+  tone?: 'neutral' | 'nominal' | 'caution' | 'critical';
+}
+
+export function GuideBanner({
+  step,
+  message,
+  action,
+  tone = 'neutral',
+}: GuideBannerProps) {
+  const toneClass =
+    tone === 'nominal'
+      ? 'oc-guide-banner--nominal'
+      : tone === 'caution'
+        ? 'oc-guide-banner--caution'
+        : tone === 'critical'
+          ? 'oc-guide-banner--critical'
+          : '';
+  return (
+    <div className={`oc-guide-banner ${toneClass}`.trim()} role="note">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 320px', minWidth: 0 }}>
+        {step ? (
+          <span
+            className="oc-mono"
+            style={{
+              padding: '2px 7px',
+              borderRadius: 'var(--radius-xs)',
+              backgroundColor: 'var(--bg-inset)',
+              border: '1px solid var(--border-strong)',
+              fontSize: 10,
+              fontWeight: 700,
+              color: 'var(--text-primary)',
+              flexShrink: 0,
+            }}
+          >
+            {step}
+          </span>
+        ) : null}
+        <span style={{ color: 'var(--text-primary)', lineHeight: 1.4 }}>{message}</span>
+      </div>
+      {action ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {action}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export interface StatusPillProps {
   status: string;
   tone?: StatusTone;

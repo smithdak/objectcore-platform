@@ -197,6 +197,7 @@ export function DualSurfaceView({
   const [hoveredSvgNode, setHoveredSvgNode] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [showDigests, setShowDigests] = useState(false);
+  const [showPipeline, setShowPipeline] = useState(false);
   const [actionError, setActionError] = useState<{ code: string; message: string } | null>(null);
 
   const isBusy = busy || pendingAction !== null;
@@ -389,23 +390,27 @@ export function DualSurfaceView({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <ViewHeader
         index="03"
-        category="DUAL-SURFACE COMPILER · S06 / S07 / S22"
-        title="One Graph, Two Verified Surfaces"
-        description="Compile one canonical hypergraph coordinate simultaneously into an accessible Human web interface and deterministic Agent protocol frames with 1:1 parity."
+        category="HUMAN & AGENT PREVIEW"
+        title="One Source → Web + AI"
+        description="One source of truth generates both a human-readable website and structured AI agent feeds at the same time — mathematically guaranteed to stay in sync."
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
-              status={ds.parity_passed ? 'PARITY PROVEN' : 'PARITY FAILED'}
+              status={ds.parity_passed ? 'SYNC GUARANTEED (1:1)' : 'SYNC MISMATCH'}
               tone={ds.parity_passed ? 'nominal' : 'critical'}
               dot
             />
             <button
               type="button"
               className="oc-btn oc-btn--xs"
-              onClick={() => setShowDigests((prev) => !prev)}
-              aria-expanded={showDigests}
+              onClick={() => {
+                const next = !(showPipeline || showDigests);
+                setShowPipeline(next);
+                setShowDigests(next);
+              }}
+              aria-expanded={showPipeline || showDigests}
             >
-              <span>{showDigests ? 'Hide Digests ▴' : 'Cryptographic Digests ▾'}</span>
+              <span>{showPipeline || showDigests ? 'Hide Pipeline & Hashes ▴' : 'Compiler Pipeline & Hashes ▾'}</span>
             </button>
           </div>
         }
@@ -456,7 +461,7 @@ export function DualSurfaceView({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="oc-section-label" style={{ marginRight: 2 }}>
-              TRY LOCALE &amp; CHANNEL
+              SWITCH REGION &amp; LANGUAGE
             </span>
             {BRLC_PRESETS.map((preset) => {
               const active = coordsEqual(ds.coord, {
@@ -482,7 +487,7 @@ export function DualSurfaceView({
             })}
           </div>
 
-          {/* Interactive SVG Pipeline Legend */}
+          {/* Interactive Summary Metrics */}
           <div
             className="oc-mono"
             style={{
@@ -497,13 +502,13 @@ export function DualSurfaceView({
               CLAIMS: <strong style={{ color: 'var(--text-primary)' }}>{ds.claims.length}</strong>
             </span>
             <span>
-              AFFORDANCES:{' '}
+              ACTIONS:{' '}
               <strong style={{ color: 'var(--text-primary)' }}>
                 {ds.human_render.affordances.length}
               </strong>
             </span>
             <span>
-              CONTRAST:{' '}
+              READABILITY:{' '}
               <strong style={{ color: 'var(--status-nominal)' }}>
                 {contrastText} {wcagTier}
               </strong>
@@ -511,14 +516,15 @@ export function DualSurfaceView({
           </div>
         </div>
 
-        {/* Data-Driven Interactive SVG: Single-Source Compilation & Parity Flow */}
-        <div
-          style={{
-            padding: '10px 16px 12px',
-            borderTop: '1px solid var(--border-subtle)',
-            backgroundColor: '#07080A',
-          }}
-        >
+        {/* Collapsible Compiler Lowering Diagram */}
+        {showPipeline ? (
+          <div
+            style={{
+              padding: '10px 16px 12px',
+              borderTop: '1px solid var(--border-subtle)',
+              backgroundColor: '#07080A',
+            }}
+          >
           <div
             style={{
               display: 'flex',
@@ -704,7 +710,8 @@ export function DualSurfaceView({
               </text>
             </g>
           </svg>
-        </div>
+          </div>
+        ) : null}
 
         {actionError ? (
           <div
@@ -741,9 +748,9 @@ export function DualSurfaceView({
         <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-              <h2 className="oc-card-title">Live Rendered HumanExperienceIR</h2>
+              <h2 className="oc-card-title">What Humans See (Live Web Page)</h2>
               <span className="oc-card-subtitle">
-                Compiled Surface Projection · {ds.coord.brand}
+                Rendered experience for {ds.coord.region} / {ds.coord.locale}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -995,9 +1002,15 @@ export function DualSurfaceView({
         <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-              <h2 className="oc-card-title">Canonical AgentSurfaceIR &amp; Protocol Wire Inspector</h2>
+              <h2 className="oc-card-title">What AI Agents Read (Live APIs)</h2>
               <span className="oc-card-subtitle">
-                Bit-Deterministic Protocol Lowering · {activeTab.toUpperCase()}
+                {activeTab === 'agent-ir'
+                  ? 'Typed structured data & machine-readable claims'
+                  : activeTab === 'mcp'
+                    ? 'Model Context Protocol tool & resource feed'
+                    : activeTab === 'a2a'
+                      ? 'Agent-to-Agent discovery capability card'
+                      : 'Compact signed OCAP binary transport frame'}
               </span>
             </div>
             <button
@@ -1027,10 +1040,10 @@ export function DualSurfaceView({
           >
             {(
               [
-                { id: 'agent-ir', label: 'AgentSurfaceIR' },
-                { id: 'mcp', label: 'MCP (JSON-RPC)' },
+                { id: 'agent-ir', label: 'Structured Data' },
+                { id: 'mcp', label: 'MCP Tools' },
                 { id: 'a2a', label: 'A2A Card' },
-                { id: 'ocap', label: 'OCAP CBOR' },
+                { id: 'ocap', label: 'OCAP Binary' },
               ] as const
             ).map((tab) => {
               const isActive = activeTab === tab.id;
@@ -1058,7 +1071,7 @@ export function DualSurfaceView({
                 minHeight: 360,
                 maxHeight: 500,
                 overflow: 'auto',
-                fontSize: 10.2,
+                fontSize: 9.8,
               }}
             >
               {renderColoredJson(activeWirePayload)}
@@ -1071,9 +1084,9 @@ export function DualSurfaceView({
       <section className="oc-card" aria-label="CrossSurfaceParityProof Matrix">
         <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 className="oc-card-title">3-Way CrossSurfaceParityProof Matrix</h2>
+            <h2 className="oc-card-title">Guaranteed Match Check (Human ↔ Agent)</h2>
             <span className="oc-card-subtitle">
-              1:1 Bijection Verification Across Claims ↔ Affordances ↔ Policy Guards
+              1:1 verification across every claim, button, and safety rule on both surfaces
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1150,9 +1163,9 @@ export function DualSurfaceView({
       <section className="oc-card" aria-label="AgentActionEnvelope Security Gate">
         <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 className="oc-card-title">AgentActionEnvelope Security Gate (S22)</h2>
+            <h2 className="oc-card-title">Security Gate: Test an Agent Action</h2>
             <span className="oc-card-subtitle">
-              Fail-Closed Kernel Gate Enforcing Ed25519 Signature, Capability Chain, Session &amp; Proof Receipts
+              Every AI action must carry a valid signature, scoped key, and verification proof
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

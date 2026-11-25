@@ -300,8 +300,8 @@ export function SignOffFsmDiagram({ dossier }: SignOffFsmDiagramProps) {
 
   return (
     <PanelCard
-      title="SignOffFSM Statechart (SO-T01..SO-T14)"
-      subtitle={`State: ${dossier.fsm_state} · Quorum: ${dossier.collected_signer_ids.length}/${dossier.required_quorum_m} · Ceremony: ${dossier.ceremony_kind}`}
+      title="Approval Lifecycle"
+      subtitle={`Current Step: ${dossier.fsm_state} · Approvals: ${dossier.collected_signer_ids.length}/${dossier.required_quorum_m}`}
       noPadding
       actions={
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

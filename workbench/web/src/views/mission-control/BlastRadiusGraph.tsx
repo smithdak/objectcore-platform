@@ -150,11 +150,11 @@ export function BlastRadiusGraph({ blastRadius, dossierId }: BlastRadiusGraphPro
 
   return (
     <PanelCard
-      title="Transitive BlastRadiusGraphDiff (S09)"
+      title="Impact Map (What This Change Affects)"
       subtitle={
         dossierId
-          ? `${dossierId} · ${nodes.length} nodes · ${edges.length} edges · ${coords.length} BRLC coords`
-          : `${nodes.length} nodes · ${edges.length} edges · ${coords.length} BRLC coords`
+          ? `${dossierId} · ${nodes.length} changed items · ${edges.length} link · ${coords.length} region`
+          : `${nodes.length} nodes · ${edges.length} edges · ${coords.length} region`
       }
       noPadding
       actions={
@@ -244,9 +244,9 @@ export function BlastRadiusGraph({ blastRadius, dossierId }: BlastRadiusGraphPro
 
           {/* Column Headers & Swimlane Dividers */}
           {[
-            { x: 18, w: 236, title: '1 · CHANGED HYPERNODES & EDGES' },
-            { x: 284, w: 226, title: '2 · BRLC LATTICE CLOSURE' },
-            { x: 540, w: 226, title: '3 · ROUTES, CLAIMS & MEMORY' },
+            { x: 18, w: 236, title: '1 · WHAT CHANGED' },
+            { x: 284, w: 226, title: '2 · AFFECTED REGIONS' },
+            { x: 540, w: 226, title: '3 · IMPACTED CLAIMS & PAGES' },
           ].map((col, idx) => (
             <g key={col.title}>
               <rect

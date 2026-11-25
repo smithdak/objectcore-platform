@@ -69,7 +69,7 @@ export function AuditLedgerDrawer({
             {expanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             <span className="oc-live-dot" aria-hidden="true" />
             <Terminal size={12} style={{ color: 'var(--text-muted)' }} />
-            <span>AUDIT LEDGER</span>
+            <span>Activity &amp; Proof Log</span>
           </button>
 
           <span className="oc-pill oc-pill--neutral">{events.length} EVENTS</span>
@@ -144,7 +144,7 @@ export function AuditLedgerDrawer({
               className="oc-btn oc-btn--xs oc-btn--ghost"
               onClick={() => setExpanded(true)}
             >
-              Inspect Stream
+              View Log
             </button>
           )}
         </div>

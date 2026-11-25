@@ -17,7 +17,14 @@ import {
 } from 'lucide-react';
 import { stepHotSwap, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, PanelCard, StatusPill, ViewHeader, type StatusTone } from '../../components/Primitives.js';
+import {
+  DigestBadge,
+  GuideBanner,
+  PanelCard,
+  StatusPill,
+  ViewHeader,
+  type StatusTone,
+} from '../../components/Primitives.js';
 
 export interface ExtensionHotSwapViewProps {
   snapshot: WorkbenchSnapshot;
@@ -27,27 +34,27 @@ export interface ExtensionHotSwapViewProps {
 const HOTSWAP_PHASES = [
   {
     id: 'PHASE_1_PREPARE_SHADOW',
-    short: '01 · PREPARE SHADOW',
-    label: 'PHASE_1_PREPARE_SHADOW',
-    sublabel: 'Verify manifest + S04 proof',
+    short: '01 · LOAD SHADOW',
+    label: '1. Load Shadow',
+    sublabel: 'Verify manifest & proof',
   },
   {
     id: 'PHASE_2_DUAL_EPOCH_DRAIN',
-    short: '02 · DUAL-EPOCH DRAIN',
-    label: 'PHASE_2_DUAL_EPOCH_DRAIN',
-    sublabel: 'Zero-tearing session drain',
+    short: '02 · DRAIN REQUESTS',
+    label: '2. Drain Requests',
+    sublabel: 'Wait for active sessions = 0',
   },
   {
     id: 'PHASE_3_ATOMIC_CUTOVER',
-    short: '03 · ATOMIC CUTOVER',
-    label: 'PHASE_3_ATOMIC_CUTOVER',
-    sublabel: 'Promote candidate epoch',
+    short: '03 · SWITCH LIVE',
+    label: '3. Switch Live',
+    sublabel: 'Promote new version pointer',
   },
   {
     id: 'PHASE_4_RETIRE_OLD',
     short: '04 · RETIRE OLD',
-    label: 'PHASE_4_RETIRE_OLD',
-    sublabel: 'Old epoch decommissioned',
+    label: '4. Retire Old',
+    sublabel: 'Cleanly remove old epoch',
   },
 ] as const;
 
@@ -176,27 +183,69 @@ export function ExtensionHotSwapView({
   const activeSwapLive =
     Boolean(activeSwap) && phase !== 'PHASE_4_RETIRE_OLD' && phase !== 'ROLLED_BACK';
 
+  const hotSwapGuide = !activeSwap || phase === 'ROLLED_BACK'
+    ? {
+        step: 'STEP 1 OF 5',
+        tone: 'neutral' as const,
+        message: `Select any plugin row below (currently ${targetExtId}) and click "1. Begin Shadow Swap" to load the new version without touching live traffic.`,
+      }
+    : phase === 'PHASE_1_PREPARE_SHADOW'
+      ? {
+          step: 'STEP 2 OF 5',
+          tone: 'neutral' as const,
+          message: `New version loaded in shadow for ${activeSwap.extension_id}. Click "2. Enter Dual-Epoch Drain" to start safely routing new traffic away from the old version.`,
+        }
+      : isDrainingWithInFlight
+        ? {
+            step: `STEP 3 OF 5 · DRAINING (${inFlightCount} ACTIVE)`,
+            tone: 'caution' as const,
+            message: `${inFlightCount} requests are still finishing on the old version. Switching early is blocked to prevent errors — click "3. Drain In-Flight → 0" (or click the red barrier test).`,
+          }
+        : phase === 'PHASE_2_DUAL_EPOCH_DRAIN'
+          ? {
+              step: 'STEP 4 OF 5 · DRAIN COMPLETE',
+              tone: 'nominal' as const,
+              message: `Zero active requests remain on the old version! Click "4. Atomic Cutover" to switch all traffic instantaneously.`,
+            }
+          : phase === 'PHASE_3_ATOMIC_CUTOVER'
+            ? {
+                step: 'STEP 5 OF 5 · SWITCHED',
+                tone: 'nominal' as const,
+                message: `${activeSwap.extension_id} is now live on Epoch v${activeSwap.new_epoch}. Click "5. Retire Old Epoch" to finish cleanup.`,
+              }
+            : {
+                step: 'UPGRADE COMPLETE',
+                tone: 'nominal' as const,
+                message: `${activeSwap.extension_id} is running cleanly on Epoch v${activeSwap.new_epoch}. Click another plugin row below or run another upgrade anytime.`,
+              };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
       <ViewHeader
         index="06"
-        category="LIVE EXTENSIONS · S14 · OC-CTR-EXT-001 / EXT-002"
-        title="Zero-Tearing Extension Hot-Swap"
-        description="Upgrade isolated L1–L3 extensions live across four safe phases, draining in-flight sessions to zero before atomic cutover while L0 remains immutable."
+        category="LIVE PLUGIN UPGRADES"
+        title="Live Plugin Upgrades"
+        description="Upgrade running platform plugins with zero downtime: stage the new version, drain active requests to zero, switch atomically, and retire the old version."
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
-              status={phase ?? 'IDLE · NO ACTIVE SWAP'}
+              status={phase ?? 'READY TO UPGRADE'}
               tone={resolvePhaseTone(phase)}
               pulse={phase === 'PHASE_2_DUAL_EPOCH_DRAIN' || isRolledBack}
               dot={phase !== 'PHASE_2_DUAL_EPOCH_DRAIN' && !isRolledBack}
             />
             <span className="oc-pill oc-pill--critical">
               <Lock size={10} />
-              <span>L0 TCB IMMUTABLE</span>
+              <span>CORE SECURITY LOCKED</span>
             </span>
           </div>
         }
+      />
+
+      <GuideBanner
+        step={hotSwapGuide.step}
+        tone={hotSwapGuide.tone}
+        message={hotSwapGuide.message}
       />
 
       {/* Top Strip — Interactive 4-Phase Hot-Swap Stepper */}
@@ -465,7 +514,7 @@ export function ExtensionHotSwapView({
                   gap: 6,
                 }}
               >
-                <span className="oc-section-label">in_flight_old_epoch</span>
+                <span className="oc-section-label">Active Requests on Old Version</span>
                 <Activity
                   size={13}
                   style={{
@@ -729,8 +778,8 @@ export function ExtensionHotSwapView({
 
       {/* Bottom Table — 5 OC-REG-* Extension Registries Catalog */}
       <PanelCard
-        title="5 OC-REG-* Extension Registries Catalog"
-        subtitle="Click any mounted L1–L3 extension row when idle to target it in the Hot-Swap FSM above"
+        title="Installed Plugins (Click Any Row to Upgrade)"
+        subtitle="Decoupled plugins that can be upgraded safely without touching Core Security"
         noPadding
         actions={
           <StatusPill status={`${filteredExtensions.length} SHOWN`} tone="info" />

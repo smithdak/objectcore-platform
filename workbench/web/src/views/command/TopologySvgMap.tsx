@@ -21,35 +21,35 @@ const LAYER_BANDS: readonly LayerBandMeta[] = [
   {
     layer: 0,
     tag: 'L0',
-    title: 'IMMUTABLE TCB',
+    title: 'CORE SECURITY',
     accent: '#10B981',
     dimFill: 'rgba(16, 185, 129, 0.045)',
   },
   {
     layer: 1,
     tag: 'L1',
-    title: 'FORMAL CORE',
+    title: 'DATA & STATE',
     accent: '#3B82F6',
     dimFill: 'rgba(59, 130, 246, 0.035)',
   },
   {
     layer: 2,
     tag: 'L2',
-    title: 'ENGINES & PROVERS',
+    title: 'PROOFS & CHECKS',
     accent: '#60A5FA',
     dimFill: 'rgba(96, 165, 250, 0.025)',
   },
   {
     layer: 3,
     tag: 'L3',
-    title: 'SURFACES · PROTO · GOV',
+    title: 'WEB, APIS & CMS',
     accent: '#F59E0B',
     dimFill: 'rgba(245, 158, 11, 0.03)',
   },
   {
     layer: 4,
     tag: 'L4',
-    title: 'MISSION CTRL · COMPANY',
+    title: 'CONTROL & TEAMS',
     accent: '#10B981',
     dimFill: 'rgba(16, 185, 129, 0.03)',
   },
@@ -273,8 +273,8 @@ export function TopologySvgMap({
     >
       {/* Left: Interactive L0-L4 SVG Acyclic Topology Map */}
       <PanelCard
-        title="L0–L4 Acyclic Subsystem Topology"
-        subtitle={`${subsystems.length} subsystems · Φ ∈ [0, ${maxPhi}] · strict topological order Φ(v) < Φ(u)`}
+        title="Platform Architecture Map"
+        subtitle={`${subsystems.length} modular components · strictly one-way dependencies (zero circular loops)`}
         noPadding
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

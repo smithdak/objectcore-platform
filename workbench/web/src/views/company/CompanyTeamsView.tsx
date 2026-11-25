@@ -73,9 +73,9 @@ export function CompanyTeamsView({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <ViewHeader
         index="05"
-        category="AUTONOMOUS COMPANY · S23–S26"
-        title="Four AI Divisions on One Substrate"
-        description="Execute engineering, growth, tenant delivery, and self-improvement workflows over the same cryptographic kernel with hard L0 safety boundaries."
+        category="AI COMPANY DIVISIONS"
+        title="AI Company Divisions"
+        description="Watch four specialized AI teams execute engineering, growth, client delivery, and self-improvement workflows — bounded by hard core security rules."
         right={
           <div
             className="oc-mono"
@@ -143,10 +143,10 @@ export function CompanyTeamsView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <GitBranch size={14} style={{ color: 'var(--status-info)', flexShrink: 0 }} />
-                <h2 className="oc-card-title">S23 · Engineering</h2>
+                <h2 className="oc-card-title">Engineering Team</h2>
               </div>
               <span className="oc-card-subtitle">
-                company-engineering · EngineeringFSM &amp; Kahn Scheduler
+                Plans parallel code tasks safely with circular-dependency checks
               </span>
             </div>
             <StatusPill
@@ -357,10 +357,10 @@ export function CompanyTeamsView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <Sparkles size={14} style={{ color: 'var(--status-nominal)', flexShrink: 0 }} />
-                <h2 className="oc-card-title">S24 · Experience &amp; Growth</h2>
+                <h2 className="oc-card-title">Marketing &amp; Growth Team</h2>
               </div>
               <span className="oc-card-subtitle">
-                company-growth · ExperiencePublishFSM &amp; BRLC Experiments
+                Tests regional campaigns backed by verified evidence citations
               </span>
             </div>
             <StatusPill
@@ -558,10 +558,10 @@ export function CompanyTeamsView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <Building2 size={14} style={{ color: 'var(--status-caution)', flexShrink: 0 }} />
-                <h2 className="oc-card-title">S25 · Delivery &amp; Migration</h2>
+                <h2 className="oc-card-title">Client Delivery Team</h2>
               </div>
               <span className="oc-card-subtitle">
-                company-delivery &amp; migration-runner · Tenant Isolation &amp; Cutover
+                Creates strictly isolated customer migration sandboxes
               </span>
             </div>
             <StatusPill
@@ -752,10 +752,10 @@ export function CompanyTeamsView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <Bot size={14} style={{ color: 'var(--status-caution)', flexShrink: 0 }} />
-                <h2 className="oc-card-title">S26 · Closed-Loop Self-Improvement</h2>
+                <h2 className="oc-card-title">Self-Improvement &amp; Security Wall</h2>
               </div>
               <span className="oc-card-subtitle">
-                S01 SelfImprovementAdmissionGate · AXIOM-TCB-01 L0 Write Barrier
+                Allows bounded optimizations while blocking attacks on Core Security
               </span>
             </div>
             <StatusPill

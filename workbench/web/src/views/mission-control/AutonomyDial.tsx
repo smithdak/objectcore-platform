@@ -23,36 +23,36 @@ const TIER_SPECS: readonly TierSpec[] = [
   {
     tier: 'A0',
     rank: 0,
-    label: 'Manual',
-    shortDesc: 'Zero autonomous writes; breaker floor',
+    label: 'Off',
+    shortDesc: 'No AI writes allowed (safe lock)',
     accent: '#EF4444',
   },
   {
     tier: 'A1',
     rank: 1,
-    label: 'Assist',
-    shortDesc: 'Read & draft proposals only',
+    label: 'Draft Only',
+    shortDesc: 'AI can read and propose drafts',
     accent: '#F59E0B',
   },
   {
     tier: 'A2',
     rank: 2,
-    label: 'Bounded',
-    shortDesc: 'Low-blast proof-carrying execution',
+    label: 'Safe Auto',
+    shortDesc: 'Low-risk proven changes only',
     accent: '#F59E0B',
   },
   {
     tier: 'A3',
     rank: 3,
-    label: 'High',
-    shortDesc: 'Multi-wave ops (quorum ceiling)',
+    label: 'Multi-Step',
+    shortDesc: 'Requires 2-of-3 human ceiling raise',
     accent: '#3B82F6',
   },
   {
     tier: 'A4',
     rank: 4,
-    label: 'Full',
-    shortDesc: 'Self-host loop max autonomy',
+    label: 'Full Auto',
+    shortDesc: 'Full autonomous company operations',
     accent: '#10B981',
   },
 ];
@@ -127,8 +127,8 @@ export function AutonomyDial({
 
   return (
     <PanelCard
-      title="S05 / S09 Autonomy Dial (A0–A4)"
-      subtitle="Asymmetric calibration: fast-path <= ceiling, M-of-N quorum required above ceiling"
+      title="AI Autonomy Limit (A0–A4)"
+      subtitle="Lowering autonomy is instant; raising above the ceiling requires 2-of-3 human approval"
       actions={
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span
@@ -242,7 +242,7 @@ export function AutonomyDial({
               style={{ accentColor: 'var(--status-nominal)', width: 14, height: 14 }}
             />
             <span className="oc-mono" style={{ fontSize: 11.5 }}>
-              Sign Ceiling Elevation with <strong>2-of-3 HUMAN_ROOT Quorum</strong>
+              Attach <strong>2-of-3 Human Approval</strong> to raise ceiling
             </span>
           </label>
 
@@ -258,8 +258,8 @@ export function AutonomyDial({
           >
             {quorumSigned ? <ShieldCheck size={12} /> : <Sliders size={12} />}
             {quorumSigned
-              ? 'Quorum attached — A3/A4 elevations authorized'
-              : 'Unchecked — clicking > ceiling triggers E_CTRL_AUTONOMY_CEILING_EXCEEDED'}
+              ? 'Approval attached — A3/A4 elevations unlocked'
+              : 'Unchecked — clicking above ceiling blocks safely'}
           </span>
         </div>
 

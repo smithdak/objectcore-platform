@@ -20,6 +20,7 @@ import { runMigrationAdapter, stepCutover, WorkbenchApiError } from '../../api/c
 import type { MigrationWorkbenchState, WorkbenchSnapshot } from '../../api/types.js';
 import {
   DigestBadge,
+  GuideBanner,
   PanelCard,
   StatusPill,
   ViewHeader,
@@ -298,17 +299,47 @@ export function MigrationWorkbenchView({
   const isDecommissionStepNext =
     !isTerminalStage && (cutover.stage === 'FULL_100' || cutover.stage === 'LEGACY_DRAIN_READONLY');
 
+  const migrationGuide = isPipelineStaleForSelection
+    ? {
+        step: 'STEP 1 · READY TO SCAN',
+        tone: 'caution' as const,
+        message: `You selected ${selectedAdapter.toUpperCase()}. Click "Import & Verify ${selectedAdapter.toUpperCase()}" below to inspect this legacy CMS in safe read-only mode.`,
+      }
+    : cutover.stage === 'ROLLED_BACK'
+      ? {
+          step: 'ROLLED BACK SAFELY',
+          tone: 'nominal' as const,
+          message: `Traffic restored to legacy origin in ${cutover.last_rollback_ms ?? '< 5'} ms (< 1000ms SLA). Click "Reset Fresh Cutover Session" or pick another CMS to test again.`,
+        }
+      : cutover.stage === 'DECOMMISSIONED'
+        ? {
+            step: 'MIGRATION COMPLETE',
+            tone: 'nominal' as const,
+            message: `100% of live traffic is served by ObjectCore and the legacy CMS is safely retired. Pick another CMS card anytime to start a new migration.`,
+          }
+        : isShadowStepNext
+          ? {
+              step: 'STEP 2/3 · VERIFIED',
+              tone: 'neutral' as const,
+              message: `${migration.selected_adapter.toUpperCase()} passed compatibility checks (${conformance.node_count} items lifted). Scroll to Step 3 below and click "1. Start Shadow Test" to mirror traffic with zero impact.`,
+            }
+          : {
+              step: 'STEP 3 · SHIFT TRAFFIC',
+              tone: 'nominal' as const,
+              message: `Currently serving ${cutover.traffic_pct}% on ObjectCore. Advance to the next cohort or click "Instant Rollback (< 1s)" anytime.`,
+            };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
       <ViewHeader
         index="04"
-        category="LEGACY MIGRATION · S10–S13 · S15–S18 · S20 · S25"
-        title="Zero-Downtime DXP Migration"
-        description="Ingest any legacy CMS through a read-only adapter, verify 3-plane cryptographic parity, and shift live traffic with sub-second rollback."
+        category="LEGACY SITE MIGRATION"
+        title="Legacy Site Migration"
+        description="Import any legacy CMS (Sitecore, Umbraco, Optimizely, or any website) in read-only mode, verify content & URL parity, and shift live traffic gradually with sub-second rollback."
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
-              status={conformance.passed ? 'SPI VERIFIED' : 'CONFORMANCE FAIL'}
+              status={conformance.passed ? 'READ-ONLY SAFE' : 'CHECK FAILED'}
               tone={conformance.passed ? 'nominal' : 'critical'}
               dot
             />
@@ -318,17 +349,11 @@ export function MigrationWorkbenchView({
         }
       />
 
-      <div className="oc-step-rail" aria-label="Migration Workflow Steps">
-        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>1. Select Adapter</span>
-        <span>→</span>
-        <span style={{ color: isPipelineStaleForSelection ? 'var(--status-caution)' : 'var(--text-primary)' }}>
-          2. Run Conformance &amp; Inspect Waivers
-        </span>
-        <span>→</span>
-        <span style={{ color: 'var(--text-primary)' }}>
-          3. Step Edge Strangler Cutover ({cutover.traffic_pct}% ObjectCore)
-        </span>
-      </div>
+      <GuideBanner
+        step={migrationGuide.step}
+        tone={migrationGuide.tone}
+        message={migrationGuide.message}
+      />
 
       {/* Inline Error / Rejection Banner */}
       {errorBanner ? (
@@ -372,10 +397,10 @@ export function MigrationWorkbenchView({
         </div>
       ) : null}
 
-      {/* Top Selector Bar: 4 Equal-Class DXP Adapter Cards + Run Pipeline CTA */}
+      {/* Top Selector Bar: Step 1 Choose a Legacy CMS */}
       <PanelCard
-        title="Equal-Class DXP Adapter Selector"
-        subtitle="Zero-privilege read-only SPI conformance & deterministic IR lift into S10"
+        title="Step 1 · Choose a Legacy CMS to Import"
+        subtitle="Zero-privilege read-only scan — never writes back to your legacy server"
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {isPipelineStaleForSelection ? (
@@ -383,7 +408,7 @@ export function MigrationWorkbenchView({
                 className="oc-mono"
                 style={{ fontSize: 10.5, color: 'var(--status-caution)' }}
               >
-                QUEUED: {selectedAdapter.toUpperCase()}
+                READY: {selectedAdapter.toUpperCase()}
               </span>
             ) : null}
             <button
@@ -399,8 +424,8 @@ export function MigrationWorkbenchView({
               )}
               <span>
                 {busyAction === 'run-pipeline'
-                  ? `Running ${selectedAdapter.toUpperCase()} SPI Pipeline…`
-                  : 'Run SPI Conformance & Lift Pipeline'}
+                  ? `Importing ${selectedAdapter.toUpperCase()}…`
+                  : `Import & Verify ${selectedAdapter.toUpperCase()}`}
               </span>
             </button>
           </div>
@@ -1558,7 +1583,7 @@ export function MigrationWorkbenchView({
               >
                 <Layers size={13} />
                 <span>
-                  {busyAction === 'cutover:shadow' ? 'Evaluating Shadow…' : '1. Evaluate Shadow'}
+                  {busyAction === 'cutover:shadow' ? 'Starting Shadow Test…' : '1. Start Shadow Test (0%)'}
                 </span>
               </button>
 
@@ -1570,7 +1595,7 @@ export function MigrationWorkbenchView({
               >
                 <ArrowRight size={13} />
                 <span>
-                  {busyAction === 'cutover:advance' ? 'Advancing Cohort…' : '2. Advance Cohort'}
+                  {busyAction === 'cutover:advance' ? 'Shifting Traffic…' : '2. Shift Next Cohort'}
                 </span>
               </button>
 
@@ -1583,8 +1608,8 @@ export function MigrationWorkbenchView({
                 <CheckCircle2 size={13} />
                 <span>
                   {busyAction === 'cutover:decommission'
-                    ? 'Decommissioning…'
-                    : '3. Decommission Legacy'}
+                    ? 'Retiring Legacy…'
+                    : '3. Retire Legacy Site'}
                 </span>
               </button>
             </div>
@@ -1616,7 +1641,7 @@ export function MigrationWorkbenchView({
                 <span>
                   {busyAction === 'cutover:rollback'
                     ? 'Rolling Back…'
-                    : 'Trigger Sub-Second Rollback'}
+                    : 'Instant Rollback (< 1s)'}
                 </span>
               </button>
             </div>

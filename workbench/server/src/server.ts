@@ -126,10 +126,13 @@ function serveStaticAsset(distDir: string, pathname: string, res: ServerResponse
 
   const ext = extname(targetPath).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+  const cacheControl =
+    ext === '.html' ? 'no-cache, no-store, must-revalidate' : 'public, max-age=31536000, immutable';
   const buf = readFileSync(targetPath);
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': buf.length,
+    'Cache-Control': cacheControl,
   });
   res.end(buf);
 }
