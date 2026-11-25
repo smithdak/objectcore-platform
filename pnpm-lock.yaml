@@ -279,6 +279,35 @@ importers:
         specifier: ^3.0.5
         version: 3.2.7(@types/node@22.20.5)
 
+  packages/@objectcore/adapter-spi:
+    dependencies:
+      '@objectcore/canonical-ir':
+        specifier: workspace:*
+        version: link:../canonical-ir
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/canonical-ir:
+    dependencies:
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
   packages/@objectcore/capability-tokens:
     dependencies:
       '@objectcore/crypto-proofs':
@@ -303,6 +332,87 @@ importers:
       '@objectcore/tcb-contracts':
         specifier: workspace:*
         version: link:../../../contracts/@objectcore/tcb-contracts
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/fsm-engine:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../lattice-core
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/hypergraph-core:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/lattice-core:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
     devDependencies:
       '@objectcore/typescript-config':
         specifier: workspace:*
