@@ -166,31 +166,34 @@ export function AuditLedgerDrawer({
               return (
                 <Fragment key={evt.id}>
                   <div
-                    role="button"
-                    tabIndex={0}
+                    key={evt.id}
                     className={`oc-ledger-row ${isSelected ? 'is-selected' : ''}`}
                     onClick={() => setSelectedId((prev) => (prev === evt.id ? null : evt.id))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedId((prev) => (prev === evt.id ? null : evt.id));
-                      }
-                    }}
-                    aria-expanded={isSelected}
                   >
-                    <span
+                    <button
+                      type="button"
                       className="oc-mono"
+                      aria-expanded={isSelected}
+                      aria-label={`Inspect audit frame TX ${evt.tx} ${evt.event_id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId((prev) => (prev === evt.id ? null : evt.id));
+                      }}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 5,
                         color: 'var(--text-muted)',
                         fontSize: 11,
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
                       }}
                     >
                       {isSelected ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                       {formatTimestamp(evt.timestamp_ms)}
-                    </span>
+                    </button>
 
                     <span className="oc-mono" style={{ color: 'var(--text-primary)', fontSize: 11 }}>
                       TX #{String(evt.tx).padStart(4, '0')}
@@ -216,8 +219,8 @@ export function AuditLedgerDrawer({
 
                     <span>
                       <StatusPill
-                        status={isExactlyOnce ? 'EXACTLY-ONCE' : 'TELEMETRY'}
-                        tone={isExactlyOnce ? 'nominal' : 'info'}
+                        status={isExactlyOnce ? 'LEDGER' : 'TELEMETRY'}
+                        tone={isExactlyOnce ? 'nominal' : 'neutral'}
                       />
                     </span>
 

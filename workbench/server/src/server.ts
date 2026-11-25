@@ -258,7 +258,8 @@ export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: st
         if (pathname === '/api/extensions/hotswap') {
           const action = (body.action ?? 'begin') as HotSwapAction;
           const targetLayer = typeof body.targetLayer === 'number' ? body.targetLayer : undefined;
-          sendJson(res, 200, runtime.stepExtensionHotSwap({ action, targetLayer }));
+          const extensionId = typeof body.extensionId === 'string' ? body.extensionId : undefined;
+          sendJson(res, 200, runtime.stepExtensionHotSwap({ action, targetLayer, extensionId }));
           return;
         }
 

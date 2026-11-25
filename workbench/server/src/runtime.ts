@@ -47,6 +47,11 @@ function extractErrorInfo(err: unknown): { code: string; message: string } {
 function summarizePayload(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return String(payload);
   const p = payload as Record<string, unknown>;
+  if (typeof p.admitted === 'boolean') {
+    const mode = typeof p.mode === 'string' ? p.mode : 'envelope';
+    return `admitted=${p.admitted} (${mode})`;
+  }
+  if (typeof p.tenant_id === 'string') return `tenant=${p.tenant_id}`;
   if (typeof p.summary === 'string') return p.summary;
   if (typeof p.dossier_id === 'string') return `dossier=${p.dossier_id}`;
   if (typeof p.breaker_id === 'string') return `breaker=${p.breaker_id} state=${String(p.state ?? '')}`;
@@ -657,12 +662,33 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
 
     const layoutNodes = humanIr.layout_tree ?? [];
     const heroNode = layoutNodes.find((n: any) => n.source_node_id === 'spec:objectcore-home') ?? layoutNodes[0];
-    const headline =
+    const baseHeadline =
       (heroNode?.props?.title as string | undefined) ??
       `objectcore.ai (${coord.region} / ${coord.locale} / ${coord.channel})`;
-    const subheadline =
+    const baseSubheadline =
       (heroNode?.props?.summary as string | undefined) ??
       'Single-Substrate Bi-Temporal Hypergraph & Proof-Carrying Dual-Surface Engine';
+
+    const localizedCopy: Record<string, { headline: string; subheadline: string }> = {
+      'de-DE': {
+        headline: 'Einzel-Substrat Dual-Surface Betriebssystem',
+        subheadline:
+          'objectcore.ai kompiliert denselben signierten Hypergraphen deterministisch in eine barrierefreie Web-UI und Agent-Protokolle.',
+      },
+      'ja-JP': {
+        headline: '単一サブストレート・デュアルサーフェス OS',
+        subheadline:
+          'objectcore.ai は単一の暗号化ハイパーグラフから、人間向け Web UI と決定論的エージェントプロトコルを同時にコンパイルします。',
+      },
+      'en-GB': {
+        headline: `${baseHeadline} (UK Sovereign)`,
+        subheadline:
+          'Single-substrate UK projection compiling accessible web surfaces and verifiable agent protocol endpoints with 1:1 parity.',
+      },
+    };
+    const localized = localizedCopy[coord.locale];
+    const headline = localized?.headline ?? baseHeadline;
+    const subheadline = localized?.subheadline ?? baseSubheadline;
 
     const designTokens: Record<string, string> = {};
     for (const tb of humanIr.verifiable_ir?.design_tokens ?? []) {
@@ -1667,6 +1693,46 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
       (irBundle.assets?.length ?? 0) +
       (irBundle.side_effects?.length ?? 0);
 
+    const quarantinedEffectsRaw = Array.isArray(liftResult.quarantined_effects)
+      ? liftResult.quarantined_effects
+      : [];
+    const quarantinedItems = quarantinedEffectsRaw.map((ef: any, idx: number) => ({
+      id: String(ef?.effect_id ?? ef?.id ?? `qfx:${adapterKey}:${idx + 1}`),
+      kind: String(ef?.effect_kind ?? ef?.kind ?? 'SIDE_EFFECT'),
+      reason: String(
+        ef?.reason ??
+          ef?.quarantine_reason ??
+          ef?.description ??
+          'Legacy imperative hook or script quarantined outside pure S10 IR graph'
+      ),
+      disposition: String(ef?.disposition ?? 'QUARANTINED_READ_ONLY'),
+    }));
+
+    const certWaiversRaw: any[] = [
+      ...(Array.isArray(cert.applied_waivers) ? cert.applied_waivers : []),
+      ...(Array.isArray(cert.waivers) ? cert.waivers : []),
+      ...candidateWaivers,
+    ];
+    const waivers = certWaiversRaw.map((w: any, idx: number) => ({
+      id: String(w?.waiver_id ?? w?.id ?? `waiver:${adapterKey}:${idx + 1}`),
+      plane: String(w?.plane ?? 'Cert_Behavior'),
+      reason: String(
+        w?.justification ??
+          w?.reason ??
+          `Ed25519 TCB Custodian waiver approved for ${adapterKey}`
+      ),
+    }));
+    if (waivers.length === 0 && cert.verdict === 'PASS_WITH_WAIVERS') {
+      waivers.push({
+        id: `waiver:${adapterKey}:${seqNum}:quarantine`,
+        plane: 'Cert_Behavior',
+        reason:
+          quarantinedItems.length > 0
+            ? `${quarantinedItems.length} legacy imperative side-effect(s) isolated & safely waived under read-only cutover policy`
+            : 'Minor route metadata normalization waived under S13 ParityPolicy',
+      });
+    }
+
     return {
       selected_adapter: adapterKey,
       conformance: {
@@ -1677,7 +1743,8 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
         read_only_safety_passed: Boolean(conformance.read_only_safety_passed),
         domain_coverage: domainCoverage,
         node_count: totalNodeCount,
-        quarantined_count: liftResult.quarantined_effects?.length ?? 0,
+        quarantined_count: quarantinedItems.length,
+        quarantined_items: quarantinedItems,
       },
       parity_cert: {
         cert_id: cert.cert_id,
@@ -1686,6 +1753,7 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
         cert_semantic: cert.cert_semantic?.verdict ?? 'PASS',
         cert_behavior: cert.cert_behavior?.verdict ?? 'PASS',
         digest_hex: cert.cert_digest.digest_hex,
+        waivers,
       },
       cutover: {
         session_id: sessionId,
@@ -1886,7 +1954,11 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
     });
   }
 
+  const extDefById = new Map(seededExtDefs.map((d) => [d.extensionId, d]));
+  const extMinorById = new Map<string, number>();
+
   let activeSwapId: string | null = null;
+  let activeSwapExtId = 'oc-ext-mcp-transport';
   let activeSwapState: any = null;
   let extInFlightOldEpoch = 0;
   let extMinorVer = 1;
@@ -1993,12 +2065,17 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
     verifierPrivateKey: u.verifier.kp.privateKeyHex,
     verifierPrivateKeysByKeyId: u.verifierKeysByKeyId,
     onEvent: (ev: any) => {
+      const p = ev.payload ?? {};
+      const cleanSummary =
+        typeof p.tenant_id === 'string'
+          ? `Provisioned tenant ${p.tenant_id} (/tenants/${p.tenant_id}/) · 4 attenuated cutover caps`
+          : `Delivery Team: ${summarizePayload(p)}`;
       emitAudit(
         ev.event_id,
         'S25',
         ev.emission_guarantee ?? 'exactly-once-ledger',
-        `Delivery Team: ${summarizePayload(ev.payload)}`,
-        ev.payload ?? {}
+        cleanSummary,
+        p
       );
     },
   });
@@ -2878,14 +2955,21 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
   const stepExtensionHotSwap = ({
     action,
     targetLayer,
+    extensionId,
   }: {
     action: HotSwapAction;
     targetLayer?: number;
+    extensionId?: string;
   }): WorkbenchSnapshot => {
     txCounter += 1;
     extLastError = null;
-    const targetExtId = 'oc-ext-mcp-transport';
-    const targetFamily = 'OC-REG-PROTOCOL-TRANSPORT';
+    const requestedExtId = extensionId && extDefById.has(extensionId) ? extensionId : undefined;
+    const targetExtId =
+      action === 'begin'
+        ? requestedExtId ?? activeSwapExtId
+        : activeSwapState?.extension_id ?? requestedExtId ?? activeSwapExtId;
+    const extDef = extDefById.get(targetExtId) ?? seededExtDefs[0]!;
+    const targetFamily = extDef.family;
 
     try {
       if (action === 'test-l0-forbidden' || targetLayer === 0) {
@@ -2923,20 +3007,22 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
           cap_token_chain: extHotSwapChain,
         });
       } else if (action === 'begin') {
+        const nextMinor = extMinorById.get(extDef.extensionId) ?? 1;
+        extMinorById.set(extDef.extensionId, nextMinor + 1);
         const cand = buildManifestAndBundle({
-          extensionId: targetExtId,
-          family: targetFamily,
-          targetLayer: 3,
-          targetRing: 'L3-adapter-ring',
-          semver: `1.${extMinorVer++}.0`,
-          hostContractId: 'OC-CTR-PROTO-001',
+          extensionId: extDef.extensionId,
+          family: extDef.family,
+          targetLayer: extDef.targetLayer,
+          targetRing: extDef.targetRing,
+          semver: `1.${nextMinor}.0`,
+          hostContractId: extDef.hostContractId,
         });
         const admission = makeAdmissionForExtension(cand.manifest, cand.bundle);
-        const swapId = `swap-mcp-${extSwapCounter++}`;
+        const swapId = `swap-${extDef.extensionId.replace('oc-ext-', '')}-${extSwapCounter++}`;
         const state = extRegistry.BeginEpochHotSwap({
           swap_id: swapId,
-          family: targetFamily,
-          extension_id: targetExtId,
+          family: extDef.family,
+          extension_id: extDef.extensionId,
           candidate_manifest: cand.manifest,
           admission_decision: admission,
           proof_bundle: cand.bundle,
@@ -2950,11 +3036,12 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
           cap_token_chain: extHotSwapChain,
         });
         activeSwapId = swapId;
+        activeSwapExtId = extDef.extensionId;
         activeSwapState = state;
         extInFlightOldEpoch = 0;
       } else if (action === 'drain') {
         if (!activeSwapId) {
-          stepExtensionHotSwap({ action: 'begin' });
+          stepExtensionHotSwap({ action: 'begin', extensionId });
         }
         extInFlightOldEpoch = 4;
         activeSwapState = extRegistry.AdvanceHotSwapPhase({
@@ -3516,17 +3603,12 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
 
     if (action === 'run-growth-experiment' || team === 'growth') {
       const seq = growthRunSeq++;
-      const expCoord: BrlcCoord = {
-        brand: 'objectcore.ai',
-        region: 'EU',
-        locale: 'en-GB',
-        channel: 'human_web',
-      };
+      const expCoord: BrlcCoord = { ...currentCoord };
       const expScope = {
-        brand: { mode: 'EXACT_SET', values: ['objectcore.ai'] },
-        region: { mode: 'EXACT_SET', values: ['EU'] },
-        locale: { mode: 'EXACT_SET', values: ['en-GB'] },
-        channel: { mode: 'EXACT_SET', values: ['human_web'] },
+        brand: { mode: 'EXACT_SET', values: [expCoord.brand] },
+        region: { mode: 'EXACT_SET', values: [expCoord.region] },
+        locale: { mode: 'EXACT_SET', values: [expCoord.locale] },
+        channel: { mode: 'EXACT_SET', values: [expCoord.channel] },
       };
       const growthToken = u.makeRootToken({
         actions: [
@@ -3575,7 +3657,7 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
       const claimId = `claim:growth:${seq}`;
       const evId = `ev:growth:${seq}`;
       const heroId = `hero:growth:${seq}`;
-      const variantName = `eu-hero-variant-${seq}`;
+      const variantName = `${expCoord.region.toLowerCase()}-${expCoord.locale.toLowerCase()}-hero-v${seq}`;
 
       store.AppendAssertion({
         branch_id: 'trunk',
@@ -3952,6 +4034,7 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
         claim_grounded_pct: claimResult.passed ? 100 : 0,
         latest_variant: variantName,
         fsm_state: 'CLAIMS_VERIFIED',
+        target_coord: { ...expCoord },
       };
       notifySubscribers(auditEvents[auditEvents.length - 1]!);
       return getSnapshot();

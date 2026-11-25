@@ -23,42 +23,42 @@ export const WORKBENCH_NAV_ITEMS: readonly NavItemSpec[] = [
     id: 'overview',
     label: 'Command Overview',
     shortcut: '1',
-    subtitle: '26-subsystem L0–L4 topology',
+    subtitle: 'Architecture & boot',
     icon: LayoutGrid,
   },
   {
     id: 'mission-control',
     label: 'Mission Control',
     shortcut: '2',
-    subtitle: 'Blast radius, quorum & S09',
+    subtitle: 'Approvals & safety',
     icon: ShieldCheck,
   },
   {
     id: 'dual-surface',
     label: 'Dual-Surface Studio',
     shortcut: '3',
-    subtitle: 'Human IR ↔ Agent IR & MCP/A2A',
+    subtitle: 'Human ↔ Agent compiler',
     icon: Layers,
   },
   {
     id: 'migration',
     label: 'DXP Migration',
     shortcut: '4',
-    subtitle: 'Sitecore / Umbraco / CutoverFSM',
+    subtitle: 'Legacy CMS migration',
     icon: ArrowLeftRight,
   },
   {
     id: 'company',
     label: 'Autonomous Company',
     shortcut: '5',
-    subtitle: 'Engineering, Growth, L0 Veto',
+    subtitle: '4 autonomous divisions',
     icon: Bot,
   },
   {
     id: 'extensions',
     label: 'Extensions & Hot-Swap',
     shortcut: '6',
-    subtitle: 'Epoch drain & ring isolation',
+    subtitle: 'Live extension swaps',
     icon: Puzzle,
   },
 ] as const;
@@ -81,8 +81,8 @@ export function SidebarRail({
   frontierEpoch,
 }: SidebarRailProps) {
   const totalSubsystems = subsystems.length > 0 ? subsystems.length : 26;
-  const verifiedCount = subsystems.filter((s) => s.status === 'VERIFIED').length;
   const frozenCount = subsystems.filter((s) => s.status === 'FROZEN').length;
+  const onlineCount = Math.max(0, totalSubsystems - frozenCount);
 
   return (
     <aside className="oc-sidebar" aria-label="Mission Control Navigation">
@@ -110,7 +110,10 @@ export function SidebarRail({
                       flexShrink: 0,
                     }}
                   />
-                  <span className="oc-nav-item-label">{item.label}</span>
+                  <span className="oc-nav-item-text">
+                    <span className="oc-nav-item-label">{item.label}</span>
+                    <span className="oc-nav-item-sub">{item.subtitle}</span>
+                  </span>
                 </span>
                 <kbd className="oc-kbd">{item.shortcut}</kbd>
               </button>
@@ -159,9 +162,9 @@ export function SidebarRail({
 
         {subsystems.length > 0 ? (
           <div className="oc-sidebar-stat">
-            <span>VERIFIED / FROZEN</span>
+            <span>ONLINE / FROZEN</span>
             <strong>
-              <span style={{ color: 'var(--status-nominal)' }}>{verifiedCount}</span>
+              <span style={{ color: 'var(--status-nominal)' }}>{onlineCount}</span>
               {' / '}
               <span
                 style={{

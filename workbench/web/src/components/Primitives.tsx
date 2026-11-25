@@ -137,6 +137,33 @@ export function DigestBadge({
   );
 }
 
+export interface ViewHeaderProps {
+  index: string;
+  category: string;
+  title: string;
+  description: string;
+  right?: ReactNode;
+}
+
+export function ViewHeader({ index, category, title, description, right }: ViewHeaderProps) {
+  return (
+    <header className="oc-view-header">
+      <div style={{ minWidth: 0, flex: '1 1 420px' }}>
+        <div className="oc-view-eyebrow">
+          SURFACE {index} · {category}
+        </div>
+        <h1 className="oc-view-title">{title}</h1>
+        <p className="oc-view-desc">{description}</p>
+      </div>
+      {right ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0 }}>
+          {right}
+        </div>
+      ) : null}
+    </header>
+  );
+}
+
 export interface StatusPillProps {
   status: string;
   tone?: StatusTone;

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { stepHotSwap, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, PanelCard, StatusPill, type StatusTone } from '../../components/Primitives.js';
+import { DigestBadge, PanelCard, StatusPill, ViewHeader, type StatusTone } from '../../components/Primitives.js';
 
 export interface ExtensionHotSwapViewProps {
   snapshot: WorkbenchSnapshot;
@@ -84,6 +84,7 @@ export function ExtensionHotSwapView({
 }: ExtensionHotSwapViewProps) {
   const [liveSnapshot, setLiveSnapshot] = useState<WorkbenchSnapshot>(snapshot);
   const [familyFilter, setFamilyFilter] = useState<FamilyFilter>('ALL');
+  const [targetExtId, setTargetExtId] = useState<string>('oc-ext-mcp-transport');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [apiError, setApiError] = useState<{ code: string; message: string } | null>(null);
   const [hoveredPhase, setHoveredPhase] = useState<string | null>(null);
@@ -114,6 +115,7 @@ export function ExtensionHotSwapView({
       const next = await stepHotSwap({
         action,
         ...(typeof targetLayer === 'number' ? { targetLayer } : {}),
+        ...(action === 'begin' || action === 'drain' ? { extensionId: targetExtId } : {}),
       });
       applySnapshot(next);
     } catch (err) {
@@ -169,52 +171,47 @@ export function ExtensionHotSwapView({
     return extView.extensions.filter((ext) => ext.family === familyFilter);
   }, [extView.extensions, familyFilter]);
 
+  const targetedExtension =
+    extView.extensions.find((e) => e.extension_id === targetExtId) ?? extView.extensions[0];
+  const activeSwapLive =
+    Boolean(activeSwap) && phase !== 'PHASE_4_RETIRE_OLD' && phase !== 'ROLLED_BACK';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
-      {/* View Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="oc-section-label">VIEW 06 · S14 · OC-CTR-EXT-001 / OC-CTR-EXT-002</span>
+      <ViewHeader
+        index="06"
+        category="LIVE EXTENSIONS · S14 · OC-CTR-EXT-001 / EXT-002"
+        title="Zero-Tearing Extension Hot-Swap"
+        description="Upgrade isolated L1–L3 extensions live across four safe phases, draining in-flight sessions to zero before atomic cutover while L0 remains immutable."
+        right={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
               status={phase ?? 'IDLE · NO ACTIVE SWAP'}
               tone={resolvePhaseTone(phase)}
               pulse={phase === 'PHASE_2_DUAL_EPOCH_DRAIN' || isRolledBack}
               dot={phase !== 'PHASE_2_DUAL_EPOCH_DRAIN' && !isRolledBack}
             />
+            <span className="oc-pill oc-pill--critical">
+              <Lock size={10} />
+              <span>L0 TCB IMMUTABLE</span>
+            </span>
           </div>
-          <h1 style={{ fontSize: 18, fontWeight: 600 }}>
-            Decoupled Extension Registry &amp; 4-Phase Epoch-Draining Hot-Swap
-          </h1>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="oc-pill oc-pill--critical">
-            <Lock size={10} />
-            <span>L0 TCB IMMUTABLE</span>
-          </span>
-          <span className="oc-pill oc-pill--nominal">
-            <ShieldCheck size={10} />
-            <span>{extView.extensions.length} MOUNTED (L1–L3)</span>
-          </span>
-        </div>
-      </div>
+        }
+      />
 
       {/* Top Strip — Interactive 4-Phase Hot-Swap Stepper */}
       <PanelCard
         title="4-Phase Epoch-Draining Hot-Swap FSM"
         subtitle={
           activeSwap
-            ? `Swap ${activeSwap.swap_id} · ${activeSwap.extension_id} (Epoch v${activeSwap.old_epoch} → v${activeSwap.new_epoch})`
-            : 'Target: oc-ext-mcp-transport (OC-REG-PROTOCOL-TRANSPORT · L3-adapter-ring)'
+            ? phase === 'PHASE_4_RETIRE_OLD'
+              ? `Completed ${activeSwap.swap_id} · ${activeSwap.extension_id} now live on Epoch v${activeSwap.new_epoch}`
+              : phase === 'ROLLED_BACK'
+                ? `Rolled back ${activeSwap.swap_id} · ${activeSwap.extension_id} restored to Epoch v${activeSwap.old_epoch}`
+                : `Swap ${activeSwap.swap_id} · ${activeSwap.extension_id} (Epoch v${activeSwap.old_epoch} → v${activeSwap.new_epoch})`
+            : targetedExtension
+              ? `Selected Target: ${targetedExtension.extension_id} (${targetedExtension.family} · ${targetedExtension.target_ring})`
+              : 'Select any mounted L1–L3 extension below to hot-swap'
         }
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -552,19 +549,19 @@ export function ExtensionHotSwapView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="oc-btn oc-btn--primary"
+                className={`oc-btn ${canBegin ? 'oc-btn--cta' : ''}`}
                 disabled={isBusy || !canBegin}
                 onClick={() => void runAction('begin')}
               >
                 <Play size={12} />
                 <span>
-                  {busyAction === 'begin' ? 'Staging Shadow…' : 'Begin Shadow Swap'}
+                  {busyAction === 'begin' ? 'Staging Shadow…' : '1. Begin Shadow Swap'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="oc-btn"
+                className={`oc-btn ${phase === 'PHASE_1_PREPARE_SHADOW' ? 'oc-btn--cta' : ''}`}
                 disabled={isBusy || !canDrain}
                 onClick={() => void runAction('drain')}
               >
@@ -572,13 +569,13 @@ export function ExtensionHotSwapView({
                 <span>
                   {busyAction === 'drain'
                     ? 'Entering Drain…'
-                    : 'Enter Dual-Epoch Drain'}
+                    : '2. Enter Dual-Epoch Drain'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="oc-btn"
+                className={`oc-btn ${canClearInFlight ? 'oc-btn--cta' : ''}`}
                 disabled={isBusy || !canClearInFlight}
                 onClick={() => void runAction('clear-inflight')}
               >
@@ -586,14 +583,18 @@ export function ExtensionHotSwapView({
                 <span>
                   {busyAction === 'clear-inflight'
                     ? 'Draining Sessions…'
-                    : 'Drain In-Flight → 0'}
+                    : '3. Drain In-Flight → 0'}
                 </span>
               </button>
 
               <button
                 type="button"
                 className={`oc-btn ${
-                  isDrainingWithInFlight ? 'oc-btn--danger' : 'oc-btn--nominal'
+                  isDrainingWithInFlight
+                    ? 'oc-btn--danger'
+                    : canCutover && inFlightCount === 0
+                      ? 'oc-btn--cta'
+                      : 'oc-btn--nominal'
                 }`}
                 disabled={isBusy || !canCutover}
                 onClick={() => void runAction('cutover')}
@@ -608,20 +609,20 @@ export function ExtensionHotSwapView({
                   {busyAction === 'cutover'
                     ? 'Executing Cutover…'
                     : isDrainingWithInFlight
-                      ? 'Attempt Premature Cutover'
-                      : 'Atomic Cutover'}
+                      ? 'Test Barrier (Premature Cutover)'
+                      : '4. Atomic Cutover'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="oc-btn oc-btn--nominal"
+                className={`oc-btn ${canRetire ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
                 disabled={isBusy || !canRetire}
                 onClick={() => void runAction('retire')}
               >
                 <CheckCircle2 size={12} />
                 <span>
-                  {busyAction === 'retire' ? 'Retiring Old Epoch…' : 'Retire Old Epoch'}
+                  {busyAction === 'retire' ? 'Retiring Old Epoch…' : '5. Retire Old Epoch'}
                 </span>
               </button>
             </div>
@@ -729,7 +730,7 @@ export function ExtensionHotSwapView({
       {/* Bottom Table — 5 OC-REG-* Extension Registries Catalog */}
       <PanelCard
         title="5 OC-REG-* Extension Registries Catalog"
-        subtitle="Decoupled S14 extension points isolated into L1–L3 rings with Ed25519 manifest digests"
+        subtitle="Click any mounted L1–L3 extension row when idle to target it in the Hot-Swap FSM above"
         noPadding
         actions={
           <StatusPill status={`${filteredExtensions.length} SHOWN`} tone="info" />
@@ -739,38 +740,46 @@ export function ExtensionHotSwapView({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            justifyContent: 'space-between',
+            gap: 8,
             flexWrap: 'wrap',
             padding: '10px 14px',
             borderBottom: '1px solid var(--border-hairline)',
             backgroundColor: 'var(--bg-inset)',
           }}
         >
-          {EXTENSION_FAMILIES.map((family) => {
-            const isActive = familyFilter === family;
-            const count = familyCounts[family] ?? 0;
-            return (
-              <button
-                key={family}
-                type="button"
-                className={`oc-btn oc-btn--xs ${
-                  isActive ? 'oc-btn--primary' : 'oc-btn--ghost'
-                }`}
-                onClick={() => setFamilyFilter(family)}
-              >
-                <span className="oc-mono">{family}</span>
-                <span
-                  className="oc-mono oc-tabular"
-                  style={{
-                    opacity: 0.75,
-                    fontSize: 10,
-                  }}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {EXTENSION_FAMILIES.filter(
+              (f) => f === 'ALL' || (familyCounts[f] ?? 0) > 0,
+            ).map((family) => {
+              const isActive = familyFilter === family;
+              const count = familyCounts[family] ?? 0;
+              return (
+                <button
+                  key={family}
+                  type="button"
+                  className={`oc-btn oc-btn--xs ${
+                    isActive ? 'oc-btn--cta' : 'oc-btn--ghost'
+                  }`}
+                  onClick={() => setFamilyFilter(family)}
                 >
-                  ({count})
-                </span>
-              </button>
-            );
-          })}
+                  <span className="oc-mono">{family === 'ALL' ? 'ALL MOUNTED' : family}</span>
+                  <span
+                    className="oc-mono oc-tabular"
+                    style={{
+                      opacity: 0.75,
+                      fontSize: 10,
+                    }}
+                  >
+                    ({count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+            2 empty slots ready (SURFACE-COMPILER, CAUSAL-EVAL)
+          </span>
         </div>
         <div className="oc-table-wrap">
           <table className="oc-table">
@@ -809,13 +818,28 @@ export function ExtensionHotSwapView({
                     activeSwap?.extension_id === ext.extension_id &&
                     phase !== 'PHASE_4_RETIRE_OLD' &&
                     phase !== 'ROLLED_BACK';
+                  const isTargeted =
+                    !activeSwapLive && targetExtId === ext.extension_id;
                   return (
                     <tr
                       key={`${ext.family}:${ext.extension_id}`}
+                      onClick={() => {
+                        if (!activeSwapLive) {
+                          setTargetExtId(ext.extension_id);
+                        }
+                      }}
+                      title={
+                        activeSwapLive
+                          ? 'Finish or rollback active swap before switching targets'
+                          : `Click to target ${ext.extension_id} in Hot-Swap FSM`
+                      }
                       style={{
+                        cursor: activeSwapLive ? 'default' : 'pointer',
                         backgroundColor: isBeingSwapped
-                          ? 'rgba(59, 130, 246, 0.06)'
-                          : undefined,
+                          ? 'rgba(59, 130, 246, 0.08)'
+                          : isTargeted
+                            ? 'rgba(255, 255, 255, 0.035)'
+                            : undefined,
                       }}
                     >
                       <td>
@@ -823,8 +847,8 @@ export function ExtensionHotSwapView({
                           <Puzzle
                             size={13}
                             style={{
-                              color: isBeingSwapped
-                                ? 'var(--status-info)'
+                              color: isBeingSwapped || isTargeted
+                                ? 'var(--text-primary)'
                                 : 'var(--text-muted)',
                               flexShrink: 0,
                             }}
@@ -837,6 +861,8 @@ export function ExtensionHotSwapView({
                           </span>
                           {isBeingSwapped ? (
                             <StatusPill status="SWAPPING" tone="info" dot />
+                          ) : isTargeted ? (
+                            <StatusPill status="TARGETED" tone="neutral" />
                           ) : null}
                         </div>
                       </td>

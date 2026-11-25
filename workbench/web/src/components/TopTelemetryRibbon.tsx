@@ -67,12 +67,13 @@ export function TopTelemetryRibbon({
   onResetBreaker,
   busy = false,
 }: TopTelemetryRibbonProps) {
-  const [openPopover, setOpenPopover] = useState<'tcb' | 'breaker' | null>(null);
+  const [openPopover, setOpenPopover] = useState<'tcb' | 'brlc' | 'breaker' | null>(null);
   const [tripReason, setTripReason] = useState('Operator emergency isolation');
   const [pendingAction, setPendingAction] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const tcbRef = useRef<HTMLDivElement>(null);
+  const brlcRef = useRef<HTMLDivElement>(null);
   const breakerRef = useRef<HTMLDivElement>(null);
 
   const isTripped = snapshot.breaker_state === 'TRIPPED_FROZEN';
@@ -84,6 +85,9 @@ export function TopTelemetryRibbon({
       const target = event.target as Node | null;
       if (!target) return;
       if (openPopover === 'tcb' && tcbRef.current && !tcbRef.current.contains(target)) {
+        setOpenPopover(null);
+      }
+      if (openPopover === 'brlc' && brlcRef.current && !brlcRef.current.contains(target)) {
         setOpenPopover(null);
       }
       if (openPopover === 'breaker' && breakerRef.current && !breakerRef.current.contains(target)) {
@@ -267,78 +271,203 @@ export function TopTelemetryRibbon({
         </div>
       </div>
 
-      {/* Center: 4D BRLC Coordinate Selector */}
+      {/* Center: Compact Clickable 4D BRLC Coordinate Pill + Context Popover */}
       <div className="oc-ribbon-group">
-        <div className="oc-brlc-bar" role="group" aria-label="4D BRLC Lattice Coordinate">
-          <span className="oc-brlc-prefix">BRLC</span>
+        <div ref={brlcRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="oc-brlc-trigger"
+            onClick={() => {
+              setActionError(null);
+              setOpenPopover((prev) => (prev === 'brlc' ? null : 'brlc'));
+            }}
+            aria-expanded={openPopover === 'brlc'}
+            aria-label="Open 4D BRLC Lattice Coordinate selector"
+            title="Switch active Brand × Region × Locale × Channel lattice coordinate"
+          >
+            <span style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }}>BRLC</span>
+            <span>{snapshot.coord.brand}</span>
+            <span style={{ color: 'var(--text-muted)' }}>·</span>
+            <span style={{ color: '#93c5fd' }}>
+              {snapshot.coord.region} / {snapshot.coord.locale}
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>·</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{snapshot.coord.channel}</span>
+            <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
+          </button>
 
-          <label className="oc-brlc-cell" title="Brand Axis">
-            <span className="oc-brlc-axis">B:</span>
-            <select
-              className="oc-brlc-select"
-              aria-label="Brand"
-              value={snapshot.coord.brand}
-              disabled={isBusy}
-              onChange={(e) => void handleAxisChange('brand', e.target.value)}
+          {openPopover === 'brlc' ? (
+            <div
+              className="oc-popover oc-popover--left"
+              role="dialog"
+              aria-label="4D BRLC Lattice Coordinate Context"
+              style={{ width: 392 }}
             >
-              {brandOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 8,
+                  paddingBottom: 8,
+                  borderBottom: '1px solid var(--border-hairline)',
+                }}
+              >
+                <span className="oc-section-label">ACTIVE LATTICE COORDINATE (BRLC)</span>
+                <StatusPill status="LIVE CONTEXT" tone="nominal" dot />
+              </div>
 
-          <label className="oc-brlc-cell" title="Region Axis">
-            <span className="oc-brlc-axis">R:</span>
-            <select
-              className="oc-brlc-select"
-              aria-label="Region"
-              value={snapshot.coord.region}
-              disabled={isBusy}
-              onChange={(e) => void handleAxisChange('region', e.target.value)}
-            >
-              {regionOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
+              <p style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45, marginBottom: 10 }}>
+                Projected dynamically across Dual-Surface Studio (Human Web UI + Agent Protocols) and
+                Autonomous Growth experiments.
+              </p>
 
-          <label className="oc-brlc-cell" title="Locale Axis">
-            <span className="oc-brlc-axis">L:</span>
-            <select
-              className="oc-brlc-select"
-              aria-label="Locale"
-              value={snapshot.coord.locale}
-              disabled={isBusy}
-              onChange={(e) => void handleAxisChange('locale', e.target.value)}
-            >
-              {localeOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
+              {/* Quick Presets */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+                {(
+                  [
+                    {
+                      label: 'US · English · Web',
+                      coord: { brand: 'objectcore.ai', region: 'US', locale: 'en-US', channel: 'human_web' },
+                    },
+                    {
+                      label: 'EU · German · Agent MCP',
+                      coord: { brand: 'objectcore.ai', region: 'EU', locale: 'de-DE', channel: 'agent_mcp' },
+                    },
+                    {
+                      label: 'JP · Japanese · API',
+                      coord: { brand: 'objectcore.ai', region: 'JP', locale: 'ja-JP', channel: 'api_protocol' },
+                    },
+                  ] as const
+                ).map((preset) => {
+                  const active =
+                    snapshot.coord.brand === preset.coord.brand &&
+                    snapshot.coord.region === preset.coord.region &&
+                    snapshot.coord.locale === preset.coord.locale &&
+                    snapshot.coord.channel === preset.coord.channel;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={isBusy}
+                      className={`oc-btn oc-btn--xs ${active ? 'oc-btn--cta' : ''}`}
+                      onClick={() => {
+                        void (async () => {
+                          if (onChangeCoord) {
+                            await onChangeCoord(preset.coord);
+                          } else {
+                            setPendingAction(true);
+                            try {
+                              const updated = await setCoord(preset.coord);
+                              onSnapshotUpdate?.(updated);
+                            } finally {
+                              setPendingAction(false);
+                            }
+                          }
+                          setOpenPopover(null);
+                        })();
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <label className="oc-brlc-cell" title="Channel Axis">
-            <span className="oc-brlc-axis">C:</span>
-            <select
-              className="oc-brlc-select"
-              aria-label="Channel"
-              value={snapshot.coord.channel}
-              disabled={isBusy}
-              onChange={(e) => void handleAxisChange('channel', e.target.value)}
-            >
-              {channelOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
+              {/* 4 Labeled Axes */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: 8,
+                }}
+              >
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="oc-section-label">Brand</span>
+                  <select
+                    className="oc-select"
+                    aria-label="Brand"
+                    value={snapshot.coord.brand}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      e.currentTarget.blur();
+                      void handleAxisChange('brand', val);
+                    }}
+                  >
+                    {brandOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="oc-section-label">Region</span>
+                  <select
+                    className="oc-select"
+                    aria-label="Region"
+                    value={snapshot.coord.region}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      e.currentTarget.blur();
+                      void handleAxisChange('region', val);
+                    }}
+                  >
+                    {regionOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="oc-section-label">Locale</span>
+                  <select
+                    className="oc-select"
+                    aria-label="Locale"
+                    value={snapshot.coord.locale}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      e.currentTarget.blur();
+                      void handleAxisChange('locale', val);
+                    }}
+                  >
+                    {localeOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="oc-section-label">Channel</span>
+                  <select
+                    className="oc-select"
+                    aria-label="Channel"
+                    value={snapshot.coord.channel}
+                    disabled={isBusy}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      e.currentTarget.blur();
+                      void handleAxisChange('channel', val);
+                    }}
+                  >
+                    {channelOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 

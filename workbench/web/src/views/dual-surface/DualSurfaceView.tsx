@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { setCoord, testEnvelope, WorkbenchApiError } from '../../api/client.js';
 import type { BrlcCoord, WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, StatusPill } from '../../components/Primitives.js';
+import { DigestBadge, StatusPill, ViewHeader } from '../../components/Primitives.js';
 
 export interface DualSurfaceViewProps {
   snapshot: WorkbenchSnapshot;
@@ -48,15 +48,15 @@ interface AgentPolicyGuardLike {
 
 const BRLC_PRESETS: ReadonlyArray<{ label: string; coord: BrlcCoord }> = [
   {
-    label: 'US / en-US / human_web',
+    label: 'US · English · Web',
     coord: { brand: 'objectcore.ai', region: 'US', locale: 'en-US', channel: 'human_web' },
   },
   {
-    label: 'EU / de-DE / agent_mcp',
+    label: 'EU · German · Agent MCP',
     coord: { brand: 'objectcore.ai', region: 'EU', locale: 'de-DE', channel: 'agent_mcp' },
   },
   {
-    label: 'JP / ja-JP / api_protocol',
+    label: 'JP · Japanese · API',
     coord: { brand: 'objectcore.ai', region: 'JP', locale: 'ja-JP', channel: 'api_protocol' },
   },
 ];
@@ -167,7 +167,17 @@ function renderColoredJson(value: unknown): ReactNode {
         >
           {lineIdx + 1}
         </span>
-        <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            paddingLeft: `${(line.match(/^ */)?.[0].length ?? 0) * 0.6}ch`,
+            textIndent: `-${(line.match(/^ */)?.[0].length ?? 0) * 0.6}ch`,
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+          }}
+        >
           {parts.length > 0 ? parts : ' '}
         </span>
       </div>
@@ -186,6 +196,7 @@ export function DualSurfaceView({
   const [selectedAffordanceId, setSelectedAffordanceId] = useState<string | null>(null);
   const [hoveredSvgNode, setHoveredSvgNode] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [showDigests, setShowDigests] = useState(false);
   const [actionError, setActionError] = useState<{ code: string; message: string } | null>(null);
 
   const isBusy = busy || pendingAction !== null;
@@ -376,55 +387,62 @@ export function DualSurfaceView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-      {/* Header Bar: Active 4D BRLC Coordinate, Digests, Parity Badge, Preset Pills */}
+      <ViewHeader
+        index="03"
+        category="DUAL-SURFACE COMPILER · S06 / S07 / S22"
+        title="One Graph, Two Verified Surfaces"
+        description="Compile one canonical hypergraph coordinate simultaneously into an accessible Human web interface and deterministic Agent protocol frames with 1:1 parity."
+        right={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <StatusPill
+              status={ds.parity_passed ? 'PARITY PROVEN' : 'PARITY FAILED'}
+              tone={ds.parity_passed ? 'nominal' : 'critical'}
+              dot
+            />
+            <button
+              type="button"
+              className="oc-btn oc-btn--xs"
+              onClick={() => setShowDigests((prev) => !prev)}
+              aria-expanded={showDigests}
+            >
+              <span>{showDigests ? 'Hide Digests ▴' : 'Cryptographic Digests ▾'}</span>
+            </button>
+          </div>
+        }
+      />
+
+      {/* Top Compiler Control & Lowering Strip */}
       <section className="oc-card" aria-label="Dual-Surface Compiler Header">
-        <div
-          className="oc-card-header"
-          style={{ flexWrap: 'wrap', gap: 12, padding: '12px 16px' }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Single-Source Dual-Surface Compiler Workbench
-              </h1>
-              <span className="oc-pill oc-pill--info">S06 · S07 · S22</span>
-              <StatusPill
-                status={ds.parity_passed ? 'PARITY PROVEN' : 'PARITY FAILED'}
-                tone={ds.parity_passed ? 'nominal' : 'critical'}
-                dot
-              />
-            </div>
+        {showDigests ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
+              padding: '9px 16px',
+              borderBottom: '1px solid var(--border-hairline)',
+              backgroundColor: 'rgba(255,255,255,0.015)',
+            }}
+          >
             <div
               className="oc-mono"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                flexWrap: 'wrap',
-                fontSize: 11,
-                color: 'var(--text-secondary)',
-              }}
+              style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
             >
-              <span style={{ color: 'var(--text-muted)' }}>BRLC:</span>
-              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                {ds.coord.brand} × {ds.coord.region} × {ds.coord.locale} × {ds.coord.channel}
-              </span>
-              <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span>ROUTE {ds.route_path}</span>
-              <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span>PROFILE {agentIrTyped.canonical_profile ?? 'OC-CANON-JSON-v1'}</span>
+              {ds.coord.brand} × {ds.coord.region} × {ds.coord.locale} × {ds.coord.channel} · ROUTE{' '}
+              {ds.route_path} · {agentIrTyped.canonical_profile ?? 'OC-CANON-JSON-v1'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <DigestBadge label="TX" digest={ds.tx_commit_hex} head={6} tail={4} />
+              <DigestBadge label="HumanIR" digest={ds.human_ir_digest_hex} head={6} tail={4} />
+              <DigestBadge label="AgentIR" digest={ds.agent_ir_digest_hex} head={6} tail={4} />
+              <DigestBadge label="Parity" digest={ds.parity_proof_digest_hex} head={6} tail={4} />
             </div>
           </div>
+        ) : null}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <DigestBadge label="TX" digest={ds.tx_commit_hex} head={6} tail={4} />
-            <DigestBadge label="HumanIR" digest={ds.human_ir_digest_hex} head={6} tail={4} />
-            <DigestBadge label="AgentIR" digest={ds.agent_ir_digest_hex} head={6} tail={4} />
-            <DigestBadge label="Parity" digest={ds.parity_proof_digest_hex} head={6} tail={4} />
-          </div>
-        </div>
-
-        {/* Quick Preset Coordinate Pills & Custom SVG Compilation Pipeline */}
+        {/* Quick Preset Coordinate Pills & Summary Metrics */}
         <div
           style={{
             display: 'flex',
@@ -438,7 +456,7 @@ export function DualSurfaceView({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="oc-section-label" style={{ marginRight: 2 }}>
-              QUICK LATTICE PRESETS
+              TRY LOCALE &amp; CHANNEL
             </span>
             {BRLC_PRESETS.map((preset) => {
               const active = coordsEqual(ds.coord, {
@@ -454,11 +472,8 @@ export function DualSurfaceView({
                   disabled={isBusy}
                   onClick={() => void handleSelectPreset(preset.coord)}
                   className={`oc-btn oc-btn--xs oc-mono ${
-                    active ? 'oc-btn--primary' : ''
+                    active ? 'oc-btn--cta' : ''
                   }`}
-                  style={{
-                    borderColor: active ? 'var(--status-info-border)' : 'var(--border-hairline)',
-                  }}
                 >
                   <Globe size={11} />
                   <span>{loadingThis ? 'PROJECTING…' : preset.label}</span>
@@ -1043,7 +1058,7 @@ export function DualSurfaceView({
                 minHeight: 360,
                 maxHeight: 500,
                 overflow: 'auto',
-                fontSize: 11,
+                fontSize: 10.2,
               }}
             >
               {renderColoredJson(activeWirePayload)}
@@ -1145,13 +1160,13 @@ export function DualSurfaceView({
               type="button"
               disabled={isBusy}
               onClick={() => void handleTestEnvelope('valid')}
-              className="oc-btn oc-btn--sm oc-btn--nominal"
+              className="oc-btn oc-btn--sm oc-btn--cta"
             >
               <ShieldCheck size={13} />
               <span>
                 {pendingAction === 'envelope:valid'
                   ? 'VERIFYING…'
-                  : 'Send Valid Signed Envelope'}
+                  : 'Valid Signed Action'}
               </span>
             </button>
             <button
@@ -1164,7 +1179,7 @@ export function DualSurfaceView({
               <span>
                 {pendingAction === 'envelope:tampered-sig'
                   ? 'TESTING…'
-                  : 'Test Tampered Signature'}
+                  : 'Tampered Payload (Blocked)'}
               </span>
             </button>
             <button
@@ -1177,7 +1192,7 @@ export function DualSurfaceView({
               <span>
                 {pendingAction === 'envelope:empty-proofs'
                   ? 'TESTING…'
-                  : 'Test Empty Proof Receipts'}
+                  : 'Empty Proof (Blocked)'}
               </span>
             </button>
           </div>

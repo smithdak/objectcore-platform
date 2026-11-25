@@ -168,6 +168,7 @@ export function stepHotSwap(input: {
     | 'rollback'
     | 'test-l0-forbidden';
   targetLayer?: number;
+  extensionId?: string;
 }): Promise<WorkbenchSnapshot> {
   return postJson<WorkbenchSnapshot>('/api/extensions/hotswap', input);
 }

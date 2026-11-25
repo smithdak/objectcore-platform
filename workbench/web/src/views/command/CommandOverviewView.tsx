@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, Lock, ShieldCheck, Terminal } from 'lucide-react';
 import { testEnvelope, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, PanelCard, StatusPill } from '../../components/Primitives.js';
+import { DigestBadge, PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
 import { TopologySvgMap } from './TopologySvgMap.js';
 
 export interface CommandOverviewViewProps {
@@ -127,27 +127,14 @@ export function CommandOverviewView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      {/* Top Strip: Day-1 4-Stage GenesisBootSequence Stepper & Active Root Anchor */}
-      <PanelCard
-        title="Day-1 GenesisBootSequence · S22 Self-Hosting Anchor"
-        subtitle={`Genesis ID: ${snapshot.genesis_id} · Stage: ${snapshot.genesis_stage}`}
-        actions={
+      <ViewHeader
+        index="01"
+        category="SYSTEM ARCHITECTURE"
+        title="System Architecture & Boot Trust"
+        description="Inspect how all 26 subsystems boot from an immutable L0 trust kernel into L4 autonomous divisions with zero circular dependencies."
+        right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <DigestBadge label="TCB_ROOT" digest={snapshot.tcb_root_anchor_hex} head={6} tail={6} />
-            <span
-              className="oc-mono"
-              style={{
-                padding: '3px 8px',
-                borderRadius: 'var(--radius-xs)',
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                fontSize: 11,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              EPOCH <strong style={{ color: 'var(--text-primary)' }}>{snapshot.frontier_epoch}</strong> · TX{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>{snapshot.tx_counter}</strong>
-            </span>
             <StatusPill
               status={snapshot.booted ? 'BOOTED' : 'INITIALIZING'}
               tone={snapshot.booted ? 'nominal' : 'caution'}
@@ -155,6 +142,28 @@ export function CommandOverviewView({
               pulse={snapshot.booted}
             />
           </div>
+        }
+      />
+
+      {/* Top Strip: Day-1 4-Stage GenesisBootSequence Stepper */}
+      <PanelCard
+        title="Day-1 GenesisBootSequence · S22 Self-Hosting Anchor"
+        subtitle={`Genesis ID: ${snapshot.genesis_id} · Stage: ${snapshot.genesis_stage}`}
+        actions={
+          <span
+            className="oc-mono"
+            style={{
+              padding: '3px 8px',
+              borderRadius: 'var(--radius-xs)',
+              backgroundColor: 'var(--bg-inset)',
+              border: '1px solid var(--border-hairline)',
+              fontSize: 11,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            EPOCH <strong style={{ color: 'var(--text-primary)' }}>{snapshot.frontier_epoch}</strong> · TX{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>{snapshot.tx_counter}</strong>
+          </span>
         }
       >
         <div

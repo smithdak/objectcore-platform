@@ -128,8 +128,13 @@ export function App() {
     async (coord: BrlcCoord) => {
       setBusy(true);
       try {
-        const updated = await setCoord(coord);
-        setSnapshot(updated);
+      const updated = await setCoord(coord);
+      setSnapshot(updated);
+      pushAlert(
+        'info',
+        `Switched coordinate to ${coord.brand} · ${coord.region}/${coord.locale} (${coord.channel}).`,
+        'BRLC_UPDATED',
+      );
       } catch (err) {
         if (err instanceof WorkbenchApiError) {
           if (err.snapshot) setSnapshot(err.snapshot);

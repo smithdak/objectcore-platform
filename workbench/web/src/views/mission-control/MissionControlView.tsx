@@ -17,7 +17,7 @@ import {
   WorkbenchApiError,
 } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { PanelCard, StatusPill } from '../../components/Primitives.js';
+import { PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
 import { AutonomyDial } from './AutonomyDial.js';
 import { BlastRadiusGraph } from './BlastRadiusGraph.js';
 import { SignOffFsmDiagram } from './SignOffFsmDiagram.js';
@@ -170,16 +170,17 @@ export function MissionControlView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-      {/* Top Cockpit Bar: Active Dossier Header + Assemble Fresh Dossier */}
-      <PanelCard
-        title={`S09 Mission Control · ${dossier.title}`}
-        subtitle={`Dossier: ${dossier.dossier_id} · Proposer: ${dossier.proposer_id} · Ceremony: ${dossier.ceremony_kind}`}
-        actions={
+      <ViewHeader
+        index="02"
+        category="GOVERNANCE & SAFETY · S09"
+        title="Human Quorum & Safety Controls"
+        description="Inspect a change dossier's blast radius, collect independent human approvals, calibrate AI autonomy, or engage emergency isolation."
+        right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill status={dossier.fsm_state} dot />
             <button
               type="button"
-              className="oc-btn oc-btn--sm oc-btn--primary"
+              className={`oc-btn oc-btn--sm ${isTerminal ? 'oc-btn--cta' : 'oc-btn--primary'}`}
               onClick={handleAssembleFreshDossier}
               disabled={assembling}
             >
@@ -188,6 +189,12 @@ export function MissionControlView({
             </button>
           </div>
         }
+      />
+
+      {/* Top Cockpit Bar: Active Dossier Summary */}
+      <PanelCard
+        title={`S09 Mission Control · ${dossier.title}`}
+        subtitle={`Dossier: ${dossier.dossier_id} · Proposer: ${dossier.proposer_id} · Ceremony: ${dossier.ceremony_kind}`}
       >
         <div
           style={{
@@ -384,103 +391,123 @@ export function MissionControlView({
               )}
             </div>
 
-            {/* Ceremony Action Buttons */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: 8,
-              }}
-            >
-              <button
-                type="button"
-                className="oc-btn oc-btn--nominal"
-                style={{
-                  height: 'auto',
-                  minHeight: 32,
-                  padding: '6px 10px',
-                  whiteSpace: 'normal',
-                  textAlign: 'center',
-                }}
-                title="Sign & approve dossier as Custodian 1 (TCB_CUSTODIAN)"
-                disabled={pendingVote !== null || isTerminal}
-                onClick={() => handleVote('custodian1-approve', 'custodian1', 'APPROVE')}
-              >
-                <UserCheck size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  {pendingVote === 'custodian1-approve'
-                    ? 'Signing Custodian 1…'
-                    : 'Custodian 1 · Approve'}
-                </span>
-              </button>
+            {/* Ceremony Action Buttons — Highlight Next Quorum Step */}
+            {(() => {
+              const hasCustodian1 = dossier.collected_signer_ids.some((id) =>
+                id.includes('custodian-1'),
+              );
+              const hasSigner2 = dossier.collected_signer_ids.some((id) =>
+                id.includes('signer-2'),
+              );
+              const isC1Next = !isTerminal && !hasCustodian1;
+              const isS2Next = !isTerminal && hasCustodian1 && !hasSigner2;
+              return (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`oc-btn ${isC1Next ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
+                    style={{
+                      height: 'auto',
+                      minHeight: 32,
+                      padding: '6px 10px',
+                      whiteSpace: 'normal',
+                      textAlign: 'center',
+                    }}
+                    title="Step 1: Sign & approve dossier as Custodian 1 (TCB_CUSTODIAN)"
+                    disabled={pendingVote !== null || isTerminal || hasCustodian1}
+                    onClick={() => handleVote('custodian1-approve', 'custodian1', 'APPROVE')}
+                  >
+                    <UserCheck size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      {pendingVote === 'custodian1-approve'
+                        ? 'Signing Custodian 1…'
+                        : hasCustodian1
+                          ? 'Custodian 1 · Signed ✓'
+                          : isC1Next
+                            ? '1. Custodian 1 · Approve'
+                            : 'Custodian 1 · Approve'}
+                    </span>
+                  </button>
 
-              <button
-                type="button"
-                className="oc-btn oc-btn--nominal"
-                style={{
-                  height: 'auto',
-                  minHeight: 32,
-                  padding: '6px 10px',
-                  whiteSpace: 'normal',
-                  textAlign: 'center',
-                }}
-                title="Sign & approve dossier as Signer 2 (CONSTITUTIONAL_SIGNER)"
-                disabled={pendingVote !== null || isTerminal}
-                onClick={() => handleVote('custodian2-approve', 'custodian2', 'APPROVE')}
-              >
-                <ShieldCheck size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  {pendingVote === 'custodian2-approve'
-                    ? 'Signing Signer 2…'
-                    : 'Signer 2 · Approve'}
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    className={`oc-btn ${isS2Next ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
+                    style={{
+                      height: 'auto',
+                      minHeight: 32,
+                      padding: '6px 10px',
+                      whiteSpace: 'normal',
+                      textAlign: 'center',
+                    }}
+                    title="Step 2: Complete M-of-N quorum as Signer 2 (CONSTITUTIONAL_SIGNER)"
+                    disabled={pendingVote !== null || isTerminal || hasSigner2}
+                    onClick={() => handleVote('custodian2-approve', 'custodian2', 'APPROVE')}
+                  >
+                    <ShieldCheck size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      {pendingVote === 'custodian2-approve'
+                        ? 'Signing Signer 2…'
+                        : hasSigner2
+                          ? 'Signer 2 · Signed ✓'
+                          : isS2Next
+                            ? '2. Signer 2 · Complete Quorum'
+                            : 'Signer 2 · Approve'}
+                    </span>
+                  </button>
 
-              <button
-                type="button"
-                className="oc-btn oc-btn--danger"
-                style={{
-                  height: 'auto',
-                  minHeight: 32,
-                  padding: '6px 10px',
-                  whiteSpace: 'normal',
-                  textAlign: 'center',
-                }}
-                title="Veto and reject this dossier cleanly"
-                disabled={pendingVote !== null || isTerminal}
-                onClick={() => handleVote('custodian1-reject', 'custodian1', 'REJECT')}
-              >
-                <XCircle size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  {pendingVote === 'custodian1-reject' ? 'Rejecting…' : 'Reject Dossier (Veto)'}
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    className="oc-btn oc-btn--danger"
+                    style={{
+                      height: 'auto',
+                      minHeight: 32,
+                      padding: '6px 10px',
+                      whiteSpace: 'normal',
+                      textAlign: 'center',
+                    }}
+                    title="Veto and reject this dossier cleanly"
+                    disabled={pendingVote !== null || isTerminal}
+                    onClick={() => handleVote('custodian1-reject', 'custodian1', 'REJECT')}
+                  >
+                    <XCircle size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      {pendingVote === 'custodian1-reject' ? 'Rejecting…' : 'Reject Dossier (Veto)'}
+                    </span>
+                  </button>
 
-              <button
-                type="button"
-                className="oc-btn"
-                style={{
-                  height: 'auto',
-                  minHeight: 32,
-                  padding: '6px 10px',
-                  whiteSpace: 'normal',
-                  textAlign: 'center',
-                  borderColor: 'var(--status-caution-border)',
-                  backgroundColor: 'var(--status-caution-dim)',
-                  color: '#FCD34D',
-                }}
-                title="Exercise Separation of Duties (SoD) gate by attempting proposer self-approval"
-                disabled={pendingVote !== null}
-                onClick={() => handleVote('proposer-self-approve', 'proposer', 'APPROVE')}
-              >
-                <UserX size={14} style={{ flexShrink: 0 }} />
-                <span>
-                  {pendingVote === 'proposer-self-approve'
-                    ? 'Testing SoD Gate…'
-                    : 'Test Proposer SoD Veto'}
-                </span>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    className="oc-btn"
+                    style={{
+                      height: 'auto',
+                      minHeight: 32,
+                      padding: '6px 10px',
+                      whiteSpace: 'normal',
+                      textAlign: 'center',
+                      borderColor: 'var(--status-caution-border)',
+                      backgroundColor: 'var(--status-caution-dim)',
+                      color: '#FCD34D',
+                    }}
+                    title="Exercise Separation of Duties (SoD) gate by attempting proposer self-approval"
+                    disabled={pendingVote !== null}
+                    onClick={() => handleVote('proposer-self-approve', 'proposer', 'APPROVE')}
+                  >
+                    <UserX size={14} style={{ flexShrink: 0 }} />
+                    <span>
+                      {pendingVote === 'proposer-self-approve'
+                        ? 'Testing SoD Gate…'
+                        : 'Test Proposer SoD Veto'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
 
             {isTerminal ? (
               <div

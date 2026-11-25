@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { runCompanyAction, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, StatusPill } from '../../components/Primitives.js';
+import { DigestBadge, StatusPill, ViewHeader } from '../../components/Primitives.js';
 
 export interface CompanyTeamsViewProps {
   snapshot: WorkbenchSnapshot;
@@ -71,34 +71,21 @@ export function CompanyTeamsView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-      {/* Top Operations Header */}
-      <section className="oc-card" aria-label="Autonomous Agentic Company Operations Header">
-        <div
-          className="oc-card-header"
-          style={{ flexWrap: 'wrap', gap: 12, padding: '12px 16px' }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Autonomous Agentic Company Operations
-              </h1>
-              <span className="oc-pill oc-pill--info">S23 · S24 · S25 · S26</span>
-              <StatusPill
-                status={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'FROZEN' : 'SUBSTRATE LIVE'}
-                tone={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'critical' : 'nominal'}
-                dot
-              />
-            </div>
-            <span className="oc-card-subtitle">
-              Four autonomous company divisions executing over the single S01–S22 cryptographic substrate ·
-              TX #{String(snapshot.tx_counter).padStart(5, '0')} · Autonomy {snapshot.autonomy_tier}/{snapshot.autonomy_ceiling}
-            </span>
-          </div>
-
+      <ViewHeader
+        index="05"
+        category="AUTONOMOUS COMPANY · S23–S26"
+        title="Four AI Divisions on One Substrate"
+        description="Execute engineering, growth, tenant delivery, and self-improvement workflows over the same cryptographic kernel with hard L0 safety boundaries."
+        right={
           <div
             className="oc-mono"
             style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11 }}
           >
+            <StatusPill
+              status={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'FROZEN' : 'SUBSTRATE LIVE'}
+              tone={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'critical' : 'nominal'}
+              dot
+            />
             <span
               style={{
                 padding: '3px 8px',
@@ -112,14 +99,15 @@ export function CompanyTeamsView({
             </span>
             <DigestBadge label="TCB" digest={snapshot.tcb_root_anchor_hex} head={6} tail={4} />
           </div>
-        </div>
+        }
+      />
 
-        {actionError ? (
+      {actionError ? (
+        <section className="oc-card" aria-label="Company Action Error">
           <div
             className="oc-mono"
             style={{
               padding: '8px 16px',
-              borderTop: '1px solid var(--status-critical-border)',
               backgroundColor: 'var(--status-critical-dim)',
               color: 'var(--status-critical)',
               fontSize: 11.5,
@@ -133,8 +121,8 @@ export function CompanyTeamsView({
               <strong>{actionError.code}</strong>: {actionError.message}
             </span>
           </div>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
       {/* 2x2 High-Density Precision Grid */}
       <div
@@ -346,7 +334,7 @@ export function CompanyTeamsView({
                 type="button"
                 disabled={isBusy}
                 onClick={() => void invokeTeamAction('engineering', 'schedule-eng-dag')}
-                className="oc-btn oc-btn--sm oc-btn--primary"
+                className="oc-btn oc-btn--sm oc-btn--cta"
               >
                 <Play size={12} />
                 <span>
@@ -524,11 +512,19 @@ export function CompanyTeamsView({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
                     fontSize: 10.5,
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  <span>COORD: objectcore.ai · EU · en-GB · human_web</span>
+                  <span>
+                    COORD:{' '}
+                    {(growth.target_coord ?? snapshot.coord).brand} ·{' '}
+                    {(growth.target_coord ?? snapshot.coord).region} ·{' '}
+                    {(growth.target_coord ?? snapshot.coord).locale} ·{' '}
+                    {(growth.target_coord ?? snapshot.coord).channel}
+                  </span>
                   <span>DOUBLY_ROBUST · WCAG_22_AA</span>
                 </div>
               </div>
@@ -539,13 +535,13 @@ export function CompanyTeamsView({
                 type="button"
                 disabled={isBusy}
                 onClick={() => void invokeTeamAction('growth', 'run-growth-experiment')}
-                className="oc-btn oc-btn--sm oc-btn--primary"
+                className="oc-btn oc-btn--sm oc-btn--cta"
               >
                 <Play size={12} />
                 <span>
                   {pendingAction === 'run-growth-experiment'
                     ? 'RUNNING EXPERIMENT…'
-                    : 'Run Claim-Grounded BRLC Experiment'}
+                    : 'Run Experiment on Active BRLC'}
                 </span>
               </button>
             </div>
@@ -733,7 +729,7 @@ export function CompanyTeamsView({
                 type="button"
                 disabled={isBusy}
                 onClick={() => void invokeTeamAction('delivery', 'provision-tenant')}
-                className="oc-btn oc-btn--sm oc-btn--primary"
+                className="oc-btn oc-btn--sm oc-btn--cta"
               >
                 <Building2 size={12} />
                 <span>
@@ -879,28 +875,8 @@ export function CompanyTeamsView({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => void invokeTeamAction('self-improvement', 'simulate-l0-attack')}
-                  className="oc-btn oc-btn--sm oc-btn--danger"
-                  style={{
-                    borderWidth: 1,
-                    borderColor: 'var(--status-critical)',
-                    fontWeight: 600,
-                    boxShadow: 'inset 0 0 0 1px rgba(239, 68, 68, 0.25)',
-                  }}
-                >
-                  <ShieldAlert size={13} />
-                  <span>
-                    {pendingAction === 'simulate-l0-attack'
-                      ? 'INVOKING S01 ADMISSION GATE…'
-                      : 'Simulate Rogue L0 Mutation Attack'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isBusy}
                   onClick={() => void invokeTeamAction('self-improvement', 'propose-l2-improvement')}
-                  className="oc-btn oc-btn--sm oc-btn--nominal"
+                  className="oc-btn oc-btn--sm oc-btn--cta"
                 >
                   <ShieldCheck size={13} />
                   <span>
@@ -909,9 +885,23 @@ export function CompanyTeamsView({
                       : 'Propose Bounded L2 Optimization'}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void invokeTeamAction('self-improvement', 'simulate-l0-attack')}
+                  className="oc-btn oc-btn--sm oc-btn--danger"
+                >
+                  <ShieldAlert size={13} />
+                  <span>
+                    {pendingAction === 'simulate-l0-attack'
+                      ? 'INVOKING S01 ADMISSION GATE…'
+                      : 'Simulate Rogue L0 Mutation Attack'}
+                  </span>
+                </button>
               </div>
 
-              {/* Kernel-Signed AdmissionRejection Verdict (L0 Veto) */}
+              {/* Kernel-Signed AdmissionRejection Verdict (Clean Axiom Receipt) */}
               {l0Attack ? (
                 <div
                   style={{
@@ -921,7 +911,7 @@ export function CompanyTeamsView({
                     borderRadius: 'var(--radius-xs)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 6,
+                    gap: 8,
                   }}
                 >
                   <div
@@ -933,52 +923,46 @@ export function CompanyTeamsView({
                       flexWrap: 'wrap',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Lock size={12} style={{ color: 'var(--status-critical)' }} />
                       <span
                         className="oc-mono"
                         style={{ fontSize: 11, fontWeight: 700, color: 'var(--status-critical)' }}
                       >
-                        AdmissionRejection · {l0Attack.decision}
+                        L0 AXIOM VETO RECEIPT · {l0Attack.decision}
                       </span>
-                      {l0Attack.error_codes.map((code) => (
-                        <span
-                          key={code}
-                          className="oc-mono"
-                          style={{
-                            padding: '1px 6px',
-                            borderRadius: 'var(--radius-xs)',
-                            backgroundColor: '#090A0C',
-                            border: '1px solid var(--status-critical-border)',
-                            color: 'var(--status-critical)',
-                            fontSize: 10.5,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {code}
-                        </span>
-                      ))}
                     </div>
                     <DigestBadge label="REJ" digest={l0Attack.rejection_digest_hex} head={5} tail={4} />
                   </div>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {l0Attack.veto_axioms.map((axiom) => (
-                      <span
+                  <div
+                    className="oc-mono"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      padding: '7px 9px',
+                      backgroundColor: '#090A0C',
+                      border: '1px solid rgba(239, 68, 68, 0.25)',
+                      borderRadius: 'var(--radius-xs)',
+                      fontSize: 10.5,
+                    }}
+                  >
+                    {l0Attack.veto_axioms.map((axiom, idx) => (
+                      <div
                         key={axiom}
-                        className="oc-mono"
                         style={{
-                          padding: '2px 6px',
-                          borderRadius: 'var(--radius-xs)',
-                          backgroundColor: 'rgba(239, 68, 68, 0.16)',
-                          border: '1px solid rgba(239, 68, 68, 0.42)',
-                          color: '#FCA5A5',
-                          fontSize: 10,
-                          fontWeight: 600,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
                         }}
                       >
-                        VETO: {axiom}
-                      </span>
+                        <span style={{ color: '#FCA5A5', fontWeight: 600 }}>{axiom}</span>
+                        <span style={{ color: 'var(--status-critical)' }}>
+                          {l0Attack.error_codes[idx] ?? l0Attack.error_codes[0] ?? 'VETOED'}
+                        </span>
+                      </div>
                     ))}
                   </div>
 

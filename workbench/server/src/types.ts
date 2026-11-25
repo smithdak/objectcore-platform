@@ -120,6 +120,12 @@ export interface MigrationWorkbenchState {
     domain_coverage: Record<string, string>;
     node_count: number;
     quarantined_count: number;
+    quarantined_items?: Array<{
+      id: string;
+      kind: string;
+      reason: string;
+      disposition: string;
+    }>;
   };
   parity_cert: {
     cert_id: string;
@@ -128,6 +134,11 @@ export interface MigrationWorkbenchState {
     cert_semantic: string;
     cert_behavior: string;
     digest_hex: string;
+    waivers?: Array<{
+      id: string;
+      plane: string;
+      reason: string;
+    }>;
   };
   cutover: {
     session_id: string;
@@ -177,6 +188,7 @@ export interface CompanyTeamsState {
     claim_grounded_pct: number;
     latest_variant: string;
     fsm_state: string;
+    target_coord?: BrlcCoord;
   };
   delivery: {
     active_tenants: number;
@@ -250,5 +262,5 @@ export interface WorkbenchRuntime {
   runMigrationAdapter(adapterKey: AdapterKey): Promise<WorkbenchSnapshot>;
   stepCutover(action: CutoverAction): WorkbenchSnapshot;
   runCompanyAction(params: { team?: string; action: string }): Promise<WorkbenchSnapshot>;
-  stepExtensionHotSwap(params: { action: HotSwapAction; targetLayer?: number }): WorkbenchSnapshot;
+  stepExtensionHotSwap(params: { action: HotSwapAction; targetLayer?: number; extensionId?: string }): WorkbenchSnapshot;
 }

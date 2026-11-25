@@ -81,8 +81,37 @@ const BAND_TOP = 14;
 const BAND_HEIGHT = 104;
 const BAND_GAP = 14;
 
-function shortLabel(code: string): string {
-  return code.replace(/^OC-/, '');
+const SHORT_SUBSYSTEM_TITLES: Record<string, string> = {
+  S01: 'TCB-KERNEL',
+  S02: 'HYPERGRAPH',
+  S03: 'FSM-ENGINE',
+  S04: 'PROOF-COMP',
+  S05: 'NEURO-SYM',
+  S06: 'DUAL-IR',
+  S07: 'AGENT-MCP',
+  S08: 'WEB-UI',
+  S09: 'MISSION',
+  S10: 'INGEST-IR',
+  S11: 'ADAPTER-SPI',
+  S12: 'LIFTER',
+  S13: 'PARITY',
+  S14: 'HOT-SWAP',
+  S15: 'SITECORE',
+  S16: 'UMBRACO',
+  S17: 'OPTIMIZELY',
+  S18: 'WEB-CRAWL',
+  S19: 'RUNTIME',
+  S20: 'CUTOVER',
+  S21: 'TCB-GOV',
+  S22: 'BOOTSTRAP',
+  S23: 'ENG-TEAM',
+  S24: 'GROWTH',
+  S25: 'DELIVERY',
+  S26: 'SELF-IMP',
+};
+
+function shortLabel(id: string, code: string): string {
+  return SHORT_SUBSYSTEM_TITLES[id] ?? code.replace(/^OC-/, '');
 }
 
 function collectTransitive(
@@ -111,7 +140,7 @@ export function TopologySvgMap({
   const [internalSelectedId, setInternalSelectedId] = useState<string>('S01');
   const [isPinned, setIsPinned] = useState<boolean>(true);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [coneMode, setConeMode] = useState<'transitive' | 'direct'>('transitive');
+  const [coneMode, setConeMode] = useState<'transitive' | 'direct'>('direct');
 
   const selectedId = selectedSubsystemId ?? internalSelectedId;
   const activeFocusId = hoveredId ?? selectedId;
@@ -573,7 +602,7 @@ export function TopologySvgMap({
                 }
 
                 const nodeOpacity = inCone ? 1 : 0.42;
-                const codeText = shortLabel(node.code);
+                const codeText = shortLabel(node.id, node.code);
                 const maxCodeChars = w < 100 ? 11 : w < 140 ? 16 : 24;
                 const displayCode =
                   codeText.length > maxCodeChars

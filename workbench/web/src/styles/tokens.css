@@ -5,16 +5,16 @@
 
 :root {
   /* Core Surfaces */
-  --bg-canvas: #090a0c;
-  --bg-panel: #0f1115;
+  --bg-canvas: #0a0b0d;
+  --bg-panel: #101216;
   --bg-surface: #161920;
   --bg-surface-hover: #1c2029;
   --bg-inset: #07080a;
   --bg-elevated: #14171d;
 
   /* Crisp Hairlines (zero heavy shadows, zero blur soup) */
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-hairline: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.045);
   --border-strong: rgba(255, 255, 255, 0.16);
   --border-focus: rgba(59, 130, 246, 0.6);
 

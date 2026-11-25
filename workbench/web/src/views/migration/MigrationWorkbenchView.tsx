@@ -18,7 +18,13 @@ import {
 } from 'lucide-react';
 import { runMigrationAdapter, stepCutover, WorkbenchApiError } from '../../api/client.js';
 import type { MigrationWorkbenchState, WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, PanelCard, StatusPill, type StatusTone } from '../../components/Primitives.js';
+import {
+  DigestBadge,
+  PanelCard,
+  StatusPill,
+  ViewHeader,
+  type StatusTone,
+} from '../../components/Primitives.js';
 
 export interface MigrationWorkbenchViewProps {
   snapshot: WorkbenchSnapshot;
@@ -278,40 +284,50 @@ export function MigrationWorkbenchView({
   const isPipelineStaleForSelection = selectedAdapter !== migration.selected_adapter;
 
   const sideEffectsStatus = conformance.domain_coverage['side_effects'];
+  const [showQuarantineDetails, setShowQuarantineDetails] = useState(false);
+
+  const quarantinedItems = conformance.quarantined_items ?? [];
+  const certWaivers = parityCert.waivers ?? [];
+
+  const isShadowStepNext = cutover.stage === 'PREFLIGHT' || cutover.stage === 'IDLE';
+  const isAdvanceStepNext =
+    !isTerminalStage &&
+    cutover.stage !== 'LEGACY_DRAIN_READONLY' &&
+    !isShadowStepNext &&
+    cutover.stage !== 'FULL_100';
+  const isDecommissionStepNext =
+    !isTerminalStage && (cutover.stage === 'FULL_100' || cutover.stage === 'LEGACY_DRAIN_READONLY');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
-      {/* View Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="oc-section-label">VIEW 04 · S10–S13 · S15–S18 · S20 · S25</span>
+      <ViewHeader
+        index="04"
+        category="LEGACY MIGRATION · S10–S13 · S15–S18 · S20 · S25"
+        title="Zero-Downtime DXP Migration"
+        description="Ingest any legacy CMS through a read-only adapter, verify 3-plane cryptographic parity, and shift live traffic with sub-second rollback."
+        right={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
               status={conformance.passed ? 'SPI VERIFIED' : 'CONFORMANCE FAIL'}
               tone={conformance.passed ? 'nominal' : 'critical'}
               dot
             />
+            <StatusPill status={migration.selected_adapter.toUpperCase()} tone="info" />
+            <DigestBadge digest={parityCert.digest_hex} label="CERT" head={5} tail={5} />
           </div>
-          <h1 style={{ fontSize: 18, fontWeight: 600 }}>
-            Equal-Class DXP Migration &amp; Zero-Downtime Cutover
-          </h1>
-        </div>
+        }
+      />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            ACTIVE ADAPTER:
-          </span>
-          <StatusPill status={migration.selected_adapter.toUpperCase()} tone="info" />
-          <DigestBadge digest={parityCert.digest_hex} label="CERT" head={5} tail={5} />
-        </div>
+      <div className="oc-step-rail" aria-label="Migration Workflow Steps">
+        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>1. Select Adapter</span>
+        <span>→</span>
+        <span style={{ color: isPipelineStaleForSelection ? 'var(--status-caution)' : 'var(--text-primary)' }}>
+          2. Run Conformance &amp; Inspect Waivers
+        </span>
+        <span>→</span>
+        <span style={{ color: 'var(--text-primary)' }}>
+          3. Step Edge Strangler Cutover ({cutover.traffic_pct}% ObjectCore)
+        </span>
       </div>
 
       {/* Inline Error / Rejection Banner */}
@@ -372,7 +388,7 @@ export function MigrationWorkbenchView({
             ) : null}
             <button
               type="button"
-              className="oc-btn oc-btn--primary"
+              className={`oc-btn ${isPipelineStaleForSelection ? 'oc-btn--cta' : 'oc-btn--primary'}`}
               disabled={isBusy}
               onClick={() => void handleRunPipeline(selectedAdapter)}
             >
@@ -685,16 +701,37 @@ export function MigrationWorkbenchView({
                 </div>
               </div>
 
-              <div
+              <button
+                type="button"
+                onClick={() => setShowQuarantineDetails((prev) => !prev)}
+                aria-expanded={showQuarantineDetails}
                 style={{
                   padding: '8px 10px',
+                  textAlign: 'left',
                   backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-subtle)',
+                  border:
+                    conformance.quarantined_count > 0 || certWaivers.length > 0
+                      ? '1px solid var(--status-caution-border)'
+                      : '1px solid var(--border-subtle)',
                   borderRadius: 'var(--radius-xs)',
+                  cursor: 'pointer',
                 }}
+                title="Inspect isolated side-effects and parity waivers"
               >
-                <div className="oc-section-label" style={{ marginBottom: 4 }}>
-                  QUARANTINED
+                <div
+                  className="oc-section-label"
+                  style={{
+                    marginBottom: 4,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 4,
+                  }}
+                >
+                  <span>QUARANTINED</span>
+                  <span style={{ color: 'var(--status-caution)', fontSize: 9 }}>
+                    {showQuarantineDetails ? '▴' : '▾'}
+                  </span>
                 </div>
                 <div
                   className="oc-mono oc-tabular"
@@ -709,8 +746,103 @@ export function MigrationWorkbenchView({
                 >
                   {conformance.quarantined_count}
                 </div>
-              </div>
+              </button>
             </div>
+
+            {conformance.quarantined_count > 0 || certWaivers.length > 0 ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  padding: '8px 10px',
+                  backgroundColor: '#07080A',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 'var(--radius-xs)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowQuarantineDetails((prev) => !prev)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    background: 'transparent',
+                    border: 'none',
+                    padding: 0,
+                    color: 'var(--text-primary)',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: 11,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                  aria-expanded={showQuarantineDetails}
+                >
+                  <span>
+                    Inspect Quarantined Side-Effects ({quarantinedItems.length}) &amp; Waivers (
+                    {certWaivers.length})
+                  </span>
+                  <span style={{ color: 'var(--status-caution)' }}>
+                    {showQuarantineDetails ? 'Hide ▴' : 'Inspect ▾'}
+                  </span>
+                </button>
+
+                {showQuarantineDetails ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
+                    {quarantinedItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="oc-mono"
+                        style={{
+                          padding: '6px 8px',
+                          backgroundColor: 'var(--bg-inset)',
+                          border: '1px solid var(--status-caution-border)',
+                          borderRadius: 'var(--radius-xs)',
+                          fontSize: 10.5,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ color: 'var(--status-caution)', fontWeight: 600 }}>
+                            {item.id} · {item.kind}
+                          </span>
+                          <span style={{ color: 'var(--text-muted)' }}>{item.disposition}</span>
+                        </div>
+                        <span style={{ color: 'var(--text-secondary)' }}>{item.reason}</span>
+                      </div>
+                    ))}
+                    {certWaivers.map((w) => (
+                      <div
+                        key={w.id}
+                        className="oc-mono"
+                        style={{
+                          padding: '6px 8px',
+                          backgroundColor: 'var(--bg-inset)',
+                          border: '1px solid var(--status-info-border)',
+                          borderRadius: 'var(--radius-xs)',
+                          fontSize: 10.5,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ color: '#93c5fd', fontWeight: 600 }}>
+                            {w.id} · {w.plane}
+                          </span>
+                          <span style={{ color: 'var(--status-nominal)' }}>SIGNED WAIVER</span>
+                        </div>
+                        <span style={{ color: 'var(--text-secondary)' }}>{w.reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </PanelCard>
 
@@ -1420,31 +1552,31 @@ export function MigrationWorkbenchView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="oc-btn"
+                className={`oc-btn ${isShadowStepNext ? 'oc-btn--cta' : ''}`}
                 disabled={isBusy || isTerminalStage}
                 onClick={() => void handleCutoverAction('shadow')}
               >
                 <Layers size={13} />
                 <span>
-                  {busyAction === 'cutover:shadow' ? 'Evaluating Shadow…' : 'Evaluate Shadow'}
+                  {busyAction === 'cutover:shadow' ? 'Evaluating Shadow…' : '1. Evaluate Shadow'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="oc-btn oc-btn--primary"
+                className={`oc-btn ${isAdvanceStepNext ? 'oc-btn--cta' : 'oc-btn--primary'}`}
                 disabled={isBusy || isTerminalStage || cutover.stage === 'LEGACY_DRAIN_READONLY'}
                 onClick={() => void handleCutoverAction('advance')}
               >
                 <ArrowRight size={13} />
                 <span>
-                  {busyAction === 'cutover:advance' ? 'Advancing Cohort…' : 'Advance Cohort'}
+                  {busyAction === 'cutover:advance' ? 'Advancing Cohort…' : '2. Advance Cohort'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="oc-btn oc-btn--nominal"
+                className={`oc-btn ${isDecommissionStepNext ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
                 disabled={isBusy || isTerminalStage}
                 onClick={() => void handleCutoverAction('decommission')}
               >
@@ -1452,7 +1584,7 @@ export function MigrationWorkbenchView({
                 <span>
                   {busyAction === 'cutover:decommission'
                     ? 'Decommissioning…'
-                    : 'Decommission Legacy'}
+                    : '3. Decommission Legacy'}
                 </span>
               </button>
             </div>

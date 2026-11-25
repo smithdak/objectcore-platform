@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Sliders } from 'lucide-react';
 import { calibrateAutonomy, WorkbenchApiError } from '../../api/client.js';
 import type { AutonomyTier, BreakerState, WorkbenchSnapshot } from '../../api/types.js';
@@ -83,6 +83,10 @@ export function AutonomyDial({
   const currentRank = TIER_RANK[autonomyTier];
   const isTripped = breakerState === 'TRIPPED_FROZEN';
 
+  useEffect(() => {
+    setFeedback(null);
+  }, [autonomyTier, autonomyCeiling, breakerState]);
+
   const handleSelectTier = async (targetTier: AutonomyTier) => {
     setPendingTier(targetTier);
     setFeedback(null);
@@ -150,87 +154,11 @@ export function AutonomyDial({
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {/* Precision Stepped Instrument Bar */}
-        <svg
-          viewBox="0 0 500 44"
-          role="img"
-          aria-label={`Autonomy level ${autonomyTier} of ceiling ${autonomyCeiling}`}
-          style={{ width: '100%', height: 'auto', display: 'block' }}
-        >
-          {TIER_SPECS.map((spec, idx) => {
-            const segW = 92;
-            const gap = 8;
-            const x = 4 + idx * (segW + gap);
-            const isActiveOrBelow = spec.rank <= currentRank;
-            const isCurrent = spec.tier === autonomyTier;
-            const isCeiling = spec.tier === autonomyCeiling;
-            const aboveCeiling = spec.rank > ceilingRank;
-
-            return (
-              <g key={spec.tier}>
-                <rect
-                  x={x}
-                  y={10}
-                  width={segW}
-                  height={16}
-                  rx={2}
-                  fill={isActiveOrBelow ? spec.accent : 'rgba(255,255,255,0.04)'}
-                  fillOpacity={isActiveOrBelow ? (isCurrent ? 0.34 : 0.16) : 1}
-                  stroke={
-                    isCurrent
-                      ? spec.accent
-                      : isCeiling
-                        ? '#F59E0B'
-                        : 'rgba(255,255,255,0.12)'
-                  }
-                  strokeWidth={isCurrent ? 1.6 : 1}
-                  strokeDasharray={aboveCeiling ? '3 2' : undefined}
-                />
-                <text
-                  x={x + segW / 2}
-                  y={21.5}
-                  textAnchor="middle"
-                  fill={isCurrent ? '#F4F4F5' : aboveCeiling ? '#9CA3AF' : '#D1D5DB'}
-                  fontSize={10}
-                  fontWeight={isCurrent ? 700 : 600}
-                  fontFamily="var(--font-mono)"
-                >
-                  {spec.tier} · {spec.label.toUpperCase()}
-                </text>
-                {isCeiling ? (
-                  <text
-                    x={x + segW / 2}
-                    y={39}
-                    textAnchor="middle"
-                    fill="#F59E0B"
-                    fontSize={8.5}
-                    fontWeight={600}
-                    fontFamily="var(--font-mono)"
-                  >
-                    ▲ CEILING
-                  </text>
-                ) : isCurrent ? (
-                  <text
-                    x={x + segW / 2}
-                    y={39}
-                    textAnchor="middle"
-                    fill={spec.accent}
-                    fontSize={8.5}
-                    fontWeight={600}
-                    fontFamily="var(--font-mono)"
-                  >
-                    ● LIVE
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Tactile Stepped Buttons */}
+        {/* Unified Tactile 5-Tier Dial */}
         <div className="oc-dial" role="group" aria-label="Autonomy Tier Selector">
           {TIER_SPECS.map((spec) => {
             const isActive = spec.tier === autonomyTier;
+            const isCeiling = spec.tier === autonomyCeiling;
             const requiresQuorum = spec.rank > ceilingRank;
             const isPending = pendingTier === spec.tier;
 
@@ -244,24 +172,34 @@ export function AutonomyDial({
                 title={
                   requiresQuorum
                     ? `${spec.tier} ${spec.label}: exceeds ceiling ${autonomyCeiling} (requires M-of-N quorum)`
-                    : `${spec.tier} ${spec.label}: fast-path calibration`
+                    : `${spec.tier} ${spec.label}: ${spec.shortDesc}`
                 }
                 style={{
-                  borderColor: isActive ? spec.accent : undefined,
+                  borderColor: isActive ? spec.accent : isCeiling ? 'rgba(245, 158, 11, 0.4)' : undefined,
+                  backgroundColor: isActive ? 'rgba(255,255,255,0.06)' : undefined,
+                  minHeight: 74,
+                  padding: '8px 6px',
                   position: 'relative',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ fontWeight: 700, fontSize: 12, color: isActive ? '#F4F4F5' : spec.accent }}>
+                  <span style={{ fontWeight: 700, fontSize: 13, color: isActive ? '#F4F4F5' : spec.accent }}>
                     {spec.tier}
                   </span>
                   {requiresQuorum ? <Lock size={10} style={{ color: 'var(--status-caution)' }} /> : null}
                 </div>
-                <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-primary)' }}>
                   {isPending ? 'CALIBRATING…' : spec.label}
                 </span>
-                <span style={{ fontSize: 9.5, color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>
-                  {requiresQuorum ? 'Quorum Req' : 'Fast-Path'}
+                <span
+                  className="oc-mono"
+                  style={{
+                    fontSize: 9,
+                    marginTop: 2,
+                    color: isCeiling ? 'var(--status-caution)' : isActive ? 'var(--status-nominal)' : 'var(--text-muted)',
+                  }}
+                >
+                  {isCeiling ? '▲ CEILING' : isActive ? '● LIVE' : requiresQuorum ? 'Quorum Req' : 'Fast-Path'}
                 </span>
               </button>
             );
