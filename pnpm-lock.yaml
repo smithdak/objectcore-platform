@@ -340,6 +340,34 @@ importers:
         specifier: ^3.0.5
         version: 3.2.7(@types/node@22.20.5)
 
+  packages/@objectcore/extension-registry:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../proof-verifier
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
   packages/@objectcore/fsm-engine:
     dependencies:
       '@objectcore/capability-tokens':
@@ -407,6 +435,166 @@ importers:
       '@objectcore/graph-contracts':
         specifier: workspace:*
         version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/migration-lifter:
+    dependencies:
+      '@objectcore/canonical-ir':
+        specifier: workspace:*
+        version: link:../canonical-ir
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../hypergraph-core
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../lattice-core
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../neuro-symbolic-engine
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/migration-parity:
+    dependencies:
+      '@objectcore/canonical-ir':
+        specifier: workspace:*
+        version: link:../canonical-ir
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../hypergraph-core
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../lattice-core
+      '@objectcore/migration-lifter':
+        specifier: workspace:*
+        version: link:../migration-lifter
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../proof-verifier
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/neuro-symbolic-engine:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../lattice-core
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  packages/@objectcore/proof-verifier:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../capability-tokens
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../lattice-core
       '@objectcore/tcb-contracts':
         specifier: workspace:*
         version: link:../../../contracts/@objectcore/tcb-contracts
