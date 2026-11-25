@@ -1,0 +1,34 @@
+{
+  "name": "@objectcore/runtime-vercel-edge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@objectcore/tcb-contracts": "workspace:*",
+    "@objectcore/decision-contracts": "workspace:*",
+    "@objectcore/protocol-contracts": "workspace:*",
+    "@objectcore/tcb-kernel": "workspace:*",
+    "@objectcore/extension-registry": "workspace:*",
+    "@objectcore/dual-compiler": "workspace:*",
+    "@objectcore/agent-ocap": "workspace:*",
+    "@objectcore/agent-mcp": "workspace:*",
+    "@objectcore/agent-a2a": "workspace:*"
+  },
+  "devDependencies": {
+    "@objectcore/typescript-config": "workspace:*",
+    "vitest": "^3.0.5"
+  }
+}

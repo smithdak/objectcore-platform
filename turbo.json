@@ -38,7 +38,7 @@
       },
       "dxp-adapter": {
         "dependencies": {
-          "allow": ["contracts", "layer-1", "layer-2", "tooling"]
+          "allow": ["contracts", "layer-0", "layer-1", "layer-2", "tooling"]
         },
         "dependents": {
           "deny": ["layer-0", "layer-1", "layer-2", "dxp-adapter", "platform-adapter"]
@@ -46,7 +46,7 @@
       },
       "platform-adapter": {
         "dependencies": {
-          "allow": ["contracts", "layer-0", "layer-2", "layer-3", "tooling"]
+          "allow": ["contracts", "layer-0", "layer-1", "layer-2", "layer-3", "tooling"]
         },
         "dependents": {
           "deny": ["layer-0", "layer-1", "layer-2", "dxp-adapter", "platform-adapter"]
