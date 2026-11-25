@@ -1,0 +1,232 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Check, Copy } from 'lucide-react';
+
+export type StatusTone = 'nominal' | 'caution' | 'critical' | 'info' | 'neutral';
+
+const NOMINAL_STATUSES = new Set([
+  'VERIFIED',
+  'ARMED_NOMINAL',
+  'PASS',
+  'PASSED',
+  'APPROVED',
+  'NOMINAL',
+  'ADMITTED',
+  'HEALTHY',
+  'ACYCLIC',
+  'FRESH',
+  'EXACTLY_ONCE',
+  'EXACTLY-ONCE-LEDGER',
+]);
+
+const CRITICAL_STATUSES = new Set([
+  'VETO',
+  'REJECTED',
+  'TRIPPED',
+  'TRIPPED_FROZEN',
+  'FROZEN',
+  'CRITICAL',
+  'FAIL',
+  'FAILED',
+  'EXPIRED',
+  'DENIED',
+  'QUARANTINED',
+  'CIRCUIT_BROKEN',
+  'CIRCUITBROKEN',
+  'ABORTED',
+  'ROLLED_BACK',
+]);
+
+const CAUTION_STATUSES = new Set([
+  'CAUTION',
+  'QUORUM',
+  'PENDING',
+  'UNDER_REVIEW',
+  'UNDERHUMANREVIEW',
+  'DRAINING',
+  'SHADOW',
+  'CANARY',
+  'HIGH',
+  'MEDIUM',
+  'PREPARING',
+  'REQUIRES_QUORUM',
+]);
+
+const INFO_STATUSES = new Set([
+  'ACTIVE',
+  'INFO',
+  'RUNNING',
+  'IN_FLIGHT',
+  'BEST-EFFORT-TELEMETRY',
+  'LIVE',
+  'BOOTED',
+  'LOW',
+]);
+
+export function resolveStatusTone(status: string): StatusTone {
+  const normalized = status.trim().toUpperCase().replace(/\s+/g, '_');
+  if (NOMINAL_STATUSES.has(normalized)) return 'nominal';
+  if (CRITICAL_STATUSES.has(normalized)) return 'critical';
+  if (CAUTION_STATUSES.has(normalized)) return 'caution';
+  if (INFO_STATUSES.has(normalized)) return 'info';
+  return 'neutral';
+}
+
+export function formatDigestShort(digest: string, head = 4, tail = 4): string {
+  const clean = digest.trim();
+  if (!clean) return '—';
+  if (clean.length <= head + tail + 3) return clean;
+  return `${clean.slice(0, head)}…${clean.slice(-tail)}`;
+}
+
+export interface DigestBadgeProps {
+  digest: string;
+  label?: string;
+  head?: number;
+  tail?: number;
+  className?: string;
+}
+
+export function DigestBadge({
+  digest,
+  label,
+  head = 4,
+  tail = 4,
+  className = '',
+}: DigestBadgeProps) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (!digest) return;
+    try {
+      await navigator.clipboard.writeText(digest);
+      setCopied(true);
+    } catch {
+      // Fallback for non-secure contexts
+      const el = document.createElement('textarea');
+      el.value = digest;
+      el.setAttribute('readonly', '');
+      el.style.position = 'absolute';
+      el.style.left = '-9999px';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopied(true);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className={`oc-digest-badge ${copied ? 'is-copied' : ''} ${className}`.trim()}
+      onClick={handleCopy}
+      title={copied ? `Copied ${digest}` : `Copy BLAKE3 digest: ${digest}`}
+      aria-label={`Copy digest ${digest}`}
+    >
+      {label ? <span style={{ color: 'var(--text-muted)' }}>{label}</span> : null}
+      <span>{copied ? 'COPIED' : formatDigestShort(digest, head, tail)}</span>
+      {copied ? <Check size={11} strokeWidth={2.2} /> : <Copy size={10.5} strokeWidth={1.75} />}
+    </button>
+  );
+}
+
+export interface StatusPillProps {
+  status: string;
+  tone?: StatusTone;
+  dot?: boolean;
+  pulse?: boolean;
+  className?: string;
+}
+
+export function StatusPill({
+  status,
+  tone,
+  dot = false,
+  pulse = false,
+  className = '',
+}: StatusPillProps) {
+  const resolvedTone = tone ?? resolveStatusTone(status);
+  const dotColor =
+    resolvedTone === 'nominal'
+      ? 'var(--status-nominal)'
+      : resolvedTone === 'critical'
+        ? 'var(--status-critical)'
+        : resolvedTone === 'caution'
+          ? 'var(--status-caution)'
+          : resolvedTone === 'info'
+            ? 'var(--status-info)'
+            : 'var(--status-neutral)';
+
+  const pulseModifier =
+    resolvedTone === 'critical'
+      ? 'oc-live-dot--critical'
+      : resolvedTone === 'caution'
+        ? 'oc-live-dot--caution'
+        : resolvedTone === 'info'
+          ? 'oc-live-dot--info'
+          : '';
+
+  return (
+    <span className={`oc-pill oc-pill--${resolvedTone} ${className}`.trim()}>
+      {dot || pulse ? (
+        <span
+          className={pulse ? `oc-live-dot ${pulseModifier}`.trim() : undefined}
+          style={
+            pulse
+              ? undefined
+              : {
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  backgroundColor: dotColor,
+                  flexShrink: 0,
+                }
+          }
+        />
+      ) : null}
+      <span>{status}</span>
+    </span>
+  );
+}
+
+export interface PanelCardProps {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  noPadding?: boolean;
+}
+
+export function PanelCard({
+  title,
+  subtitle,
+  actions,
+  children,
+  className = '',
+  noPadding = false,
+}: PanelCardProps) {
+  return (
+    <section className={`oc-card ${className}`.trim()}>
+      <header className="oc-card-header">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 220px' }}>
+          <h3 className="oc-card-title">{title}</h3>
+          {subtitle ? <span className="oc-card-subtitle">{subtitle}</span> : null}
+        </div>
+        {actions ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', maxWidth: '100%' }}>
+            {actions}
+          </div>
+        ) : null}
+      </header>
+      <div className={noPadding ? undefined : 'oc-card-body'}>{children}</div>
+    </section>
+  );
+}

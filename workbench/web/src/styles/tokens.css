@@ -1,0 +1,91 @@
+/* ==========================================================================
+   OBJECTCORE.AI — Swiss-Grid Aerospace Mission Control Design Tokens
+   Obsidian matte surfaces, 1px hairline discipline, tabular flight telemetry.
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces */
+  --bg-canvas: #090a0c;
+  --bg-panel: #0f1115;
+  --bg-surface: #161920;
+  --bg-surface-hover: #1c2029;
+  --bg-inset: #07080a;
+  --bg-elevated: #14171d;
+
+  /* Crisp Hairlines (zero heavy shadows, zero blur soup) */
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-focus: rgba(59, 130, 246, 0.6);
+
+  /* Accessible Typography Colors */
+  --text-primary: #f4f4f5;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  --text-inverse: #090a0c;
+
+  /* Semantic Flight-Instrument Palette */
+  --status-nominal: #10b981;
+  --status-nominal-dim: rgba(16, 185, 129, 0.12);
+  --status-nominal-border: rgba(16, 185, 129, 0.32);
+
+  --status-caution: #f59e0b;
+  --status-caution-dim: rgba(245, 158, 11, 0.12);
+  --status-caution-border: rgba(245, 158, 11, 0.34);
+
+  --status-critical: #ef4444;
+  --status-critical-dim: rgba(239, 68, 68, 0.13);
+  --status-critical-border: rgba(239, 68, 68, 0.38);
+
+  --status-info: #3b82f6;
+  --status-info-dim: rgba(59, 130, 246, 0.12);
+  --status-info-border: rgba(59, 130, 246, 0.34);
+
+  --status-neutral: #9ca3af;
+  --status-neutral-dim: rgba(156, 163, 175, 0.1);
+  --status-neutral-border: rgba(255, 255, 255, 0.12);
+
+  /* Typography Families */
+  --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  /* Swiss Grid Spacing & Radii */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Shell Geometry */
+  --ribbon-height: 44px;
+  --sidebar-width: 252px;
+  --drawer-collapsed-height: 34px;
+  --drawer-expanded-height: 260px;
+
+  /* Z-Index Layers */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-chrome: 40;
+  --z-popover: 70;
+  --z-modal: 100;
+
+  /* Motion */
+  --transition-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-panel: 180ms cubic-bezier(0.2, 0, 0, 1);
+}

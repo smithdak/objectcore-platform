@@ -1,5 +1,9 @@
 node_modules/
 dist/
+dist-server/
+workbench/node_modules/
+workbench/dist/
+workbench/dist-server/
 .turbo/
 coverage/
 *.tsbuildinfo
