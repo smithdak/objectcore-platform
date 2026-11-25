@@ -1,0 +1,101 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S03",
+  "code": "OC-FSM-ENGINE",
+  "name": "Executable Hierarchical State Machines & Proof-Carrying Guard Engine",
+  "description": "Layer-1 deterministic hierarchical and orthogonal statechart engine with static reachability, deadlock, and Tarjan-SCC livelock model checking, S01-delegated cryptographic proof-carrying guards, and a hash-chained transition ledger persisted in S02.",
+  "layer": 1,
+  "milestone": "M1",
+  "requirement_refs": [
+    "R1.2",
+    "R4.1",
+    "R4.6"
+  ],
+  "spec_doc": "spec/03-executable-state-machines.md",
+  "owned_target_packages": [
+    "packages/@objectcore/fsm-engine"
+  ],
+  "dependencies": [
+    "S01",
+    "S02"
+  ],
+  "exports": [
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "PrincipalId",
+        "CapabilityToken",
+        "ContentDigest",
+        "ProofReceipt",
+        "ProofKind",
+        "RevocationFrontier",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "VerifySignature",
+        "VerifyCapability",
+        "ComputeCanonicalDigest",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "TxCommitHash",
+        "HyperNode",
+        "HyperEdge",
+        "ValidWindow",
+        "CanonicalMap",
+        "AppendAssertion",
+        "QueryAt"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "LatticeCoord"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-FSM-001",
+    "INV-FSM-002",
+    "INV-FSM-003",
+    "INV-FSM-004",
+    "INV-FSM-005",
+    "INV-FSM-006",
+    "INV-FSM-007",
+    "INV-FSM-008",
+    "INV-FSM-009",
+    "INV-FSM-010"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-EXT-FSM-CUSTOM-GUARD",
+      "kind": "guard-hook",
+      "stability": "stable",
+      "capability_required": "OC-CAP-FSM-GUARD-REGISTER",
+      "description": "Registers pure, bounded-step GuardAST predicates evaluated deterministically over pinned hypergraph snapshots and S01-verified proof receipts without external I/O or non-determinism."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L1-core-ring"
+  }
+}

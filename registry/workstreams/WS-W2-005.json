@@ -1,0 +1,41 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W2-005",
+  "title": "S11 Adapter SPI & Conformance Harness Implementation",
+  "description": "Implements zero-privilege 5-method DXPAdapterContract SPI and black-box ConformanceHarness in packages/@objectcore/adapter-spi.",
+  "wave": 2,
+  "owner_subsystem": "S11",
+  "owned_paths": [
+    "packages/@objectcore/adapter-spi"
+  ],
+  "depends_on": [
+    "OC-WS-W0-004",
+    "OC-WS-W2-004"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-004"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-004",
+    "OC-WS-W2-004"
+  ],
+  "contracts_produced": [
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-IR-CONTRACTS",
+    "harness_path": "contracts/@objectcore/ir-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-SPI-001",
+      "OC-CTR-SPI-002"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-002"
+}

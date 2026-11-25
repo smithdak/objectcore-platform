@@ -1,0 +1,125 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S14",
+  "code": "OC-EXTENSION-REGISTRY",
+  "name": "Decoupled Extension Registry & Epoch Hot-Swap Coordinator",
+  "description": "Layer-2 capability-gated extension registry and manifest validator covering all five OC-REG-* extension families, enforcing additive schema evolution and major-version bidirectional codecs, and coordinating 4-phase epoch-draining zero-tearing hot-swaps strictly across Layers L1-L4 with hard rejection of L0.",
+  "layer": 2,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R4.6",
+    "R4.7",
+    "R4.8"
+  ],
+  "spec_doc": "spec/05-neuro-symbolic-decision-autonomy.md",
+  "owned_target_packages": [
+    "packages/@objectcore/extension-registry"
+  ],
+  "dependencies": [
+    "S01",
+    "S04"
+  ],
+  "exports": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-REG-DXP-ADAPTER"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "PreservedExtensionBag",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ProofVerificationResult",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AxiomId",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "QuorumVerificationResult",
+        "AxiomVerdict",
+        "AxiomEvalContext",
+        "AxiomEvaluationBundle",
+        "SelfImprovementProposal",
+        "AdmissionContext",
+        "AdmissionReceipt",
+        "AdmissionRejection",
+        "AdmissionDecision",
+        "AdmitSelfImprovement"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "CounterexampleWitness"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ParityWitness",
+        "ProofBundle",
+        "VerifyProofBundleInput",
+        "ProofBundleVerificationResult",
+        "VerifyProofBundle"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-EXT-001",
+    "INV-EXT-002",
+    "INV-EXT-003",
+    "INV-EXT-004",
+    "INV-EXT-005",
+    "INV-EXT-006",
+    "INV-EXT-007",
+    "INV-EXT-008"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-REG-DXP-ADAPTER",
+      "kind": "registry-family",
+      "stability": "stable",
+      "capability_required": "OC-CAP-EXT-REGISTER",
+      "description": "Registry family owned by S14 governing equal-class Layer-3 source ingestion adapters implementing S11 OC-EXT-SPI-ADAPTER after passing ConformanceHarness."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L2-engine-ring"
+  }
+}

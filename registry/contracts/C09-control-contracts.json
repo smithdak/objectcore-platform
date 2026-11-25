@@ -1,0 +1,691 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C09",
+  "owner_subsystem": "S09",
+  "spec_doc": "spec/09-human-mission-control.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-CTRL-001",
+      "title": "Transitive Blast-Radius Inspector & Dual-Surface Preview",
+      "owner_subsystem": "S09",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Computes transitive BlastRadiusGraphDiffs over S02 speculative branches across hypernodes, hyperedges, 4D BRLC lattice coordinates, affected dual-surface routes, claims, and S08 institutional memories, plus side-by-side human/agent preview inspection.",
+      "operations": [
+        {
+          "name": "ComputeBlastRadiusDiff",
+          "description": "Computes transitive BlastRadiusGraphDiff between source_branch_id and target_branch_id bounded by max_closure_hops, emitting a BLAST_RADIUS_DIGEST (OC-PROOF-BLAST-RADIUS) ProofReceipt.",
+          "capability_required": "OC-CAP-CTRL-INSPECT",
+          "input_type": "ComputeBlastRadiusDiffRequest",
+          "output_type": "BlastRadiusGraphDiff",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-INSPECT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_BLAST_RADIUS_BOUND_EXCEEDED",
+              "description": "Transitive closure exceeded max_closure_hops or AutonomyBudget blast-radius ceiling.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-INSPECT, lattice_scope, eval_time_ns) verifies",
+            "1 <= max_closure_hops <= 32"
+          ],
+          "postconditions": [
+            "Computes deterministic affected nodes, edges, BRLC coordinates, claims, memories, required_quorum_m, and signed BLAST_RADIUS_DIGEST receipt"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "InspectDualSurfacePreview",
+          "description": "Projects side-by-side HumanExperienceIR, AgentSurfaceIR, CrossSurfaceParityProof, and S04::ProofBundle for human principal review.",
+          "capability_required": "OC-CAP-CTRL-INSPECT",
+          "input_type": "InspectDualSurfacePreviewRequest",
+          "output_type": "DualSurfacePreview",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-INSPECT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_DOSSIER_INVALID",
+              "description": "Surface preview failed parity or proof-bundle verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-INSPECT, lattice_coord, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Returns consistent DualSurfacePreview pinned to branch_id and lattice_coord"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "BlastRadiusGraphDiff": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-CTRL-BlastRadiusGraphDiff@v1.0. Transitive impact diff over hypergraph, lattice, surfaces, claims, and memories.",
+          "fields": {
+            "diff_id": { "type": "string", "required": true },
+            "source_branch_id": { "type": "S02::BranchId", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "base_tx_commit": { "type": "S02::TxCommitHash", "required": true },
+            "candidate_tx_commit": { "type": "S02::TxCommitHash", "required": true },
+            "semantic_delta": { "type": "S02::SemanticDelta", "required": true },
+            "affected_node_ids": { "type": "S02::NodeId[]", "required": true },
+            "affected_edge_ids": { "type": "S02::EdgeId[]", "required": true },
+            "transitive_closure_coords": { "type": "S02::LatticeCoord[]", "required": true },
+            "affected_surface_routes": { "type": "string[]", "required": true },
+            "affected_claim_ids": { "type": "S02::NodeId[]", "required": true },
+            "affected_memory_ids": { "type": "S08::MemoryId[]", "required": true },
+            "computed_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "impact_score_bps": { "type": "uint32", "required": true },
+            "required_quorum_m": { "type": "uint16", "required": true },
+            "conflicts": { "type": "S02::ConflictItem[]", "required": true },
+            "diff_digest": { "type": "S01::ContentDigest", "required": true },
+            "blast_radius_proof": { "type": "S01::ProofReceipt", "required": true }
+          }
+        },
+        "ComputeBlastRadiusDiffRequest": {
+          "kind": "struct",
+          "description": "Input payload for ComputeBlastRadiusDiff.",
+          "fields": {
+            "source_branch_id": { "type": "S02::BranchId", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "max_closure_hops": { "type": "uint16", "required": true },
+            "autonomy_budget": { "type": "S21::AutonomyBudget", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "InspectDualSurfacePreviewRequest": {
+          "kind": "struct",
+          "description": "Input payload for InspectDualSurfacePreview.",
+          "fields": {
+            "diff_id": { "type": "string", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_time_ns": { "type": "int64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DualSurfacePreview": {
+          "kind": "struct",
+          "description": "Combined HumanExperienceIR, AgentSurfaceIR, CrossSurfaceParityProof, and S04::ProofBundle preview.",
+          "fields": {
+            "diff_id": { "type": "string", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "human_surface": { "type": "S06::HumanExperienceIR", "required": true },
+            "agent_surface": { "type": "S06::AgentSurfaceIR", "required": true },
+            "parity_proof": { "type": "S06::CrossSurfaceParityProof", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-CTRL-BLAST-RADIUS-COMPUTED",
+          "name": "BlastRadiusDiffComputed",
+          "payload_type": "BlastRadiusGraphDiff",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when a transitive BlastRadiusGraphDiff is computed for a speculative branch."
+        }
+      ],
+      "invariants": [
+        "INV-CTRL-001",
+        "INV-CTRL-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-CTRL-002",
+      "title": "Proof-Carrying ApprovalDossier & SignOffFSM Quorum Ceremony",
+      "owner_subsystem": "S09",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Assembles proof-carrying ApprovalDossiers (exposing expires_at_ns: int64 for S03 SignOffFSM SO-T03/T10/T11), drives M-of-N HUMAN_ROOT quorum ceremonies across SO-T01..T11, enforces Separation of Duties, and sweeps expired dossiers.",
+      "operations": [
+        {
+          "name": "AssembleApprovalDossier",
+          "description": "Assembles a proof-carrying ApprovalDossier with expires_at_ns, verifies ProofBundle and BlastRadiusGraphDiff, instantiates S03 OC-FSM-SIGNOFF, and fires SO-T01 (DOSSIER_READY) on pass; structurally invalid requests fail closed with E_CTRL_DOSSIER_INVALID, and if an OC-FSM-SIGNOFF instance was already initialized, SO-T02 (DOSSIER_INVALID -> Rejected) transition receipt is deterministically persisted before returning E_CTRL_DOSSIER_INVALID.",
+          "capability_required": "OC-CAP-CTRL-DOSSIER-CREATE",
+          "input_type": "AssembleApprovalDossierRequest",
+          "output_type": "ApprovalDossier",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-DOSSIER-CREATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_DOSSIER_INVALID",
+              "description": "ProofBundle, BlastRadiusGraphDiff, or expires_at_ns <= issued_at_ns validation failed (persisting SO-T02 Rejected transition receipt deterministically when an OC-FSM-SIGNOFF instance was initialized).",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_MERGE_BLOCKED",
+              "description": "BlastRadiusGraphDiff contains unresolved S02 conflicts.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-DOSSIER-CREATE, lattice_scope, eval_time_ns) verifies",
+            "expires_at_ns > issued_at_ns",
+            "S04::VerifyProofBundle(proof_bundle) returns valid == true"
+          ],
+          "postconditions": [
+            "On valid proof bundle and bounds, instantiates OC-FSM-SIGNOFF and advances via SO-T01 to UnderHumanReview; on invalid initialized dossier, persists SO-T02 Rejected transition receipt and fails closed with E_CTRL_DOSSIER_INVALID"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "SubmitQuorumDecision",
+          "description": "Submits a HUMAN_ROOT principal APPROVE or REJECT signature, enforcing role eligibility and Separation of Duties, advancing SignOffFSM (SO-T04..T09) and triggering S02::ResolveAndMerge when quorum completes.",
+          "capability_required": "OC-CAP-CTRL-QUORUM-SIGN",
+          "input_type": "SubmitQuorumDecisionRequest",
+          "output_type": "QuorumDecisionOutcome",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-QUORUM-SIGN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_DOSSIER_EXPIRED",
+              "description": "Dossier expires_at_ns <= eval_time_ns.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_QUORUM_REQUIRED",
+              "description": "Signer principal is not HUMAN_ROOT or failed S01::VerifySignature.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_DUPLICATE_SIGNER",
+              "description": "Signer already cast a vote on this dossier.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_INELIGIBLE_ROLE",
+              "description": "Signer PrincipalRole is ineligible or violated Separation of Duties against proposer.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_MERGE_BLOCKED",
+              "description": "Approved branch merge blocked by unresolved S02 ConflictBundle.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-QUORUM-SIGN, dossier.lattice_scope, eval_time_ns) verifies",
+            "signer_principal.principal_class == HUMAN_ROOT and signer_principal.id != approval_request.proposer_principal_id",
+            "eval_time_ns < dossier.expires_at_ns"
+          ],
+          "postconditions": [
+            "Advances SignOffFSM via SO-T04..T07 (APPROVE) or SO-T08..T09 (REJECT) with hash-chained S03::TransitionReceipt"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "SweepExpiredDossiers",
+          "description": "Evaluates dossier.expires_at_ns <= eval_time_ns and triggers S03 SignOffFSM TTL_EXPIRED transitions (SO-T03, SO-T10, SO-T11).",
+          "capability_required": "OC-CAP-CTRL-SYSTEM-SWEEP",
+          "input_type": "SweepExpiredDossiersRequest",
+          "output_type": "DossierExpirySweepResult",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-SYSTEM-SWEEP capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-SYSTEM-SWEEP, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Transitions all expired non-terminal dossiers to Expired via SO-T03, SO-T10, or SO-T11"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "GetDossierStatus",
+          "description": "Retrieves an ApprovalDossier along with its live S03::FSMInstanceState and verified TransitionReceipt chain.",
+          "capability_required": "OC-CAP-CTRL-INSPECT",
+          "input_type": "GetDossierStatusRequest",
+          "output_type": "DossierStatusView",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-INSPECT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_DOSSIER_INVALID",
+              "description": "Target dossier_id does not exist or failed FSM chain verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-INSPECT, global_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Returns consistent ApprovalDossier and S03::FSMInstanceState"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "HumanDecision": {
+          "kind": "enum",
+          "description": "Explicit human principal decision on an ApprovalDossier.",
+          "variants": [
+            "APPROVE",
+            "REJECT"
+          ]
+        },
+        "ApprovalDossier": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-CTRL-ApprovalDossier@v1.0. Proof-carrying human sign-off dossier aligned with S03 SignOffFSM SO-T01..T14 (including expires_at_ns: int64).",
+          "extensible": true,
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "approval_request": { "type": "S21::ApprovalRequest", "required": true },
+            "principal_role": { "type": "S21::PrincipalRole", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "blast_radius_diff": { "type": "BlastRadiusGraphDiff", "required": true },
+            "blast_radius_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "bundle_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "supporting_proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "ceremony_kind": { "type": "S01::CeremonyKind", "required": true },
+            "required_quorum_m": { "type": "uint16", "required": true },
+            "eligible_root_count_n": { "type": "uint16", "required": true },
+            "collected_signer_ids": { "type": "string[]", "required": true },
+            "issued_at_ns": { "type": "int64", "required": true },
+            "expires_at_ns": { "type": "int64", "required": true },
+            "dossier_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "AssembleApprovalDossierRequest": {
+          "kind": "struct",
+          "description": "Input payload for AssembleApprovalDossier.",
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "approval_request": { "type": "S21::ApprovalRequest", "required": true },
+            "principal_role": { "type": "S21::PrincipalRole", "required": true },
+            "blast_radius_diff": { "type": "BlastRadiusGraphDiff", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "ceremony_kind": { "type": "S01::CeremonyKind", "required": true },
+            "required_quorum_m": { "type": "uint16", "required": true },
+            "eligible_root_count_n": { "type": "uint16", "required": true },
+            "ttl_ns": { "type": "int64", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SubmitQuorumDecisionRequest": {
+          "kind": "struct",
+          "description": "Input payload for SubmitQuorumDecision.",
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "decision": { "type": "HumanDecision", "required": true },
+            "signer_principal": { "type": "S01::PrincipalId", "required": true },
+            "signer_role": { "type": "S21::PrincipalRole", "required": true },
+            "signer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "rationale_digest": { "type": "S01::ContentDigest", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "QuorumDecisionOutcome": {
+          "kind": "struct",
+          "description": "Result of casting an approval or rejection vote on an ApprovalDossier.",
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "fsm_state": { "type": "S03::FSMInstanceState", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true },
+            "quorum_satisfied": { "type": "boolean", "required": true },
+            "merge_result": { "type": "S02::MergeResult | null", "required": true }
+          }
+        },
+        "SweepExpiredDossiersRequest": {
+          "kind": "struct",
+          "description": "Input payload for SweepExpiredDossiers.",
+          "fields": {
+            "dossier_ids": { "type": "string[]", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DossierExpirySweepResult": {
+          "kind": "struct",
+          "description": "Summary of expired dossiers transitioned via SignOffFSM SO-T03/T10/T11.",
+          "fields": {
+            "expired_dossier_ids": { "type": "string[]", "required": true },
+            "transition_receipts": { "type": "S03::TransitionReceipt[]", "required": true }
+          }
+        },
+        "GetDossierStatusRequest": {
+          "kind": "struct",
+          "description": "Input payload for GetDossierStatus.",
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DossierStatusView": {
+          "kind": "struct",
+          "description": "Read-only projection of an ApprovalDossier and its SignOffFSM state.",
+          "fields": {
+            "dossier": { "type": "ApprovalDossier", "required": true },
+            "fsm_state": { "type": "S03::FSMInstanceState", "required": true },
+            "chain_verified": { "type": "boolean", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-CTRL-DOSSIER-ASSEMBLED",
+          "name": "ApprovalDossierAssembled",
+          "payload_type": "ApprovalDossier",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an ApprovalDossier passes proof verification and enters UnderHumanReview."
+        },
+        {
+          "event_id": "OC-EVT-CTRL-QUORUM-DECISION",
+          "name": "QuorumDecisionRecorded",
+          "payload_type": "QuorumDecisionOutcome",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a HUMAN_ROOT principal casts an approval or rejection vote."
+        },
+        {
+          "event_id": "OC-EVT-CTRL-DOSSIER-EXPIRED",
+          "name": "ApprovalDossierExpired",
+          "payload_type": "DossierExpirySweepResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when dossiers expire past expires_at_ns via SignOffFSM."
+        }
+      ],
+      "invariants": [
+        "INV-CTRL-002",
+        "INV-CTRL-003",
+        "INV-CTRL-007",
+        "INV-CTRL-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-CTRL-003",
+      "title": "Autonomy Dial Calibration & Global Circuit Breaker",
+      "owner_subsystem": "S09",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Controls human-facing A0-A4 autonomy dial calibration (asymmetric fast downgrade vs M-of-N quorum elevation) and the atomic GlobalCircuitBreaker clamping S05 autonomy to A0 and tripping S03 SignOffFSM/PublishingFSM/LifecycleFSM safety halts.",
+      "operations": [
+        {
+          "name": "CalibrateAutonomyDial",
+          "description": "Updates AutonomyDialPolicy via S05::EvaluateAutonomyPolicy; downgrades execute fast-path while ceiling elevations require verified M-of-N HUMAN_ROOT AUTONOMY_CEILING_ELEVATION quorum.",
+          "capability_required": "OC-CAP-CTRL-AUTONOMY-CALIBRATE",
+          "input_type": "CalibrateAutonomyDialRequest",
+          "output_type": "AutonomyDialPolicy",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-AUTONOMY-CALIBRATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_AUTONOMY_CEILING_EXCEEDED",
+              "description": "Autonomy elevation above ceiling or into A4 lacked valid HUMAN_ROOT quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_QUORUM_REQUIRED",
+              "description": "QuorumAttestation failed S01::VerifyQuorumAttestation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-AUTONOMY-CALIBRATE, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Synchronizes AutonomyPolicyEnvelope in S05 and returns signed AutonomyDialPolicy"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "TripGlobalCircuitBreaker",
+          "description": "Atomically trips the GlobalCircuitBreaker to TRIPPED_FROZEN, clamping S05 autonomy to A0 and triggering S03 CIRCUIT_BREAK/SUSPEND/QUARANTINE transitions.",
+          "capability_required": "OC-CAP-CTRL-CIRCUIT-TRIP",
+          "input_type": "TripGlobalCircuitBreakerRequest",
+          "output_type": "GlobalCircuitBreaker",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-CIRCUIT-TRIP capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_CIRCUIT_ALREADY_TRIPPED",
+              "description": "GlobalCircuitBreaker is already in TRIPPED_FROZEN state.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-CTRL-CIRCUIT-TRIP, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Clamps autonomy to A0 across lattice_scope and emits CIRCUIT_BREAKER (OC-PROOF-CIRCUIT-BREAKER) receipt"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ResetGlobalCircuitBreaker",
+          "description": "Resets a tripped GlobalCircuitBreaker back to ARMED_NOMINAL strictly under an M-of-N HUMAN_ROOT EMERGENCY_CIRCUIT_BREAK_RESET quorum; unconditionally forbidden to autonomous agents.",
+          "capability_required": "OC-CAP-CTRL-CIRCUIT-RESET",
+          "input_type": "ResetGlobalCircuitBreakerRequest",
+          "output_type": "GlobalCircuitBreaker",
+          "errors": [
+            {
+              "code": "E_CTRL_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CTRL-CIRCUIT-RESET capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_AGENT_RESET_FORBIDDEN",
+              "description": "AUTONOMOUS_AGENT principals are unconditionally forbidden from resetting the circuit breaker.",
+              "retryable": false
+            },
+            {
+              "code": "E_CTRL_QUORUM_REQUIRED",
+              "description": "Missing or invalid M-of-N HUMAN_ROOT EMERGENCY_CIRCUIT_BREAK_RESET QuorumAttestation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "caller_principal.principal_class == HUMAN_ROOT",
+            "S01::VerifyQuorumAttestation(quorum_attestation, EMERGENCY_CIRCUIT_BREAK_RESET) verifies",
+            "S05::RecoverAutonomyThrottle confirms healthy replay calibration"
+          ],
+          "postconditions": [
+            "Transitions GlobalCircuitBreaker to ARMED_NOMINAL and records quorum attestation digest"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "CircuitBreakerState": {
+          "kind": "enum",
+          "description": "Operational state of the GlobalCircuitBreaker.",
+          "variants": [
+            "ARMED_NOMINAL",
+            "TRIPPED_FROZEN",
+            "RECOVERY_PENDING_QUORUM"
+          ]
+        },
+        "AutonomyDialPolicy": {
+          "kind": "struct",
+          "description": "Human-governed A0-A4 autonomy dial configuration bound to S21::AutonomyBudget and S05 policy.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "target_autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "autonomy_budget": { "type": "S21::AutonomyBudget", "required": true },
+            "max_blast_radius_without_quorum": { "type": "S01::BlastRadiusTier", "required": true },
+            "auto_downgrade_on_drift": { "type": "boolean", "required": true },
+            "policy_proof": { "type": "S01::ProofReceipt", "required": true },
+            "effective_tx": { "type": "uint64", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "CalibrateAutonomyDialRequest": {
+          "kind": "struct",
+          "description": "Input payload for CalibrateAutonomyDial.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "requested_tier": { "type": "S01::AutonomyTier", "required": true },
+            "current_policy_envelope": { "type": "S05::AutonomyPolicyEnvelope", "required": true },
+            "current_state": { "type": "S05::AutonomyStateSnapshot", "required": true },
+            "autonomy_budget": { "type": "S21::AutonomyBudget", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "GlobalCircuitBreaker": {
+          "kind": "struct",
+          "description": "Global emergency freeze state record clamping autonomous mutations to A0.",
+          "fields": {
+            "breaker_id": { "type": "string", "required": true },
+            "state": { "type": "CircuitBreakerState", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "reason_code": { "type": "string | null", "required": true },
+            "tripped_by_principal_id": { "type": "string | null", "required": true },
+            "circuit_breaker_receipt": { "type": "S01::ProofReceipt | null", "required": true },
+            "updated_at_tx": { "type": "uint64", "required": true },
+            "updated_at_ns": { "type": "int64", "required": true }
+          }
+        },
+        "TripGlobalCircuitBreakerRequest": {
+          "kind": "struct",
+          "description": "Input payload for TripGlobalCircuitBreaker.",
+          "fields": {
+            "breaker_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "affected_fsm_instance_ids": { "type": "S03::InstanceId[]", "required": true },
+            "caller_principal": { "type": "S01::PrincipalId", "required": true },
+            "circuit_breaker_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ResetGlobalCircuitBreakerRequest": {
+          "kind": "struct",
+          "description": "Input payload for ResetGlobalCircuitBreaker requiring HUMAN_ROOT M-of-N quorum.",
+          "fields": {
+            "breaker_id": { "type": "string", "required": true },
+            "caller_principal": { "type": "S01::PrincipalId", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation", "required": true },
+            "recovery_input": { "type": "S05::RecoverAutonomyInput", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-CTRL-AUTONOMY-CALIBRATED",
+          "name": "AutonomyDialCalibrated",
+          "payload_type": "AutonomyDialPolicy",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when human principals calibrate A0-A4 autonomy dial bounds."
+        },
+        {
+          "event_id": "OC-EVT-CTRL-CIRCUIT-TRIPPED",
+          "name": "GlobalCircuitBreakerTripped",
+          "payload_type": "GlobalCircuitBreaker",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when the GlobalCircuitBreaker freezes autonomous execution."
+        },
+        {
+          "event_id": "OC-EVT-CTRL-CIRCUIT-RESET",
+          "name": "GlobalCircuitBreakerReset",
+          "payload_type": "GlobalCircuitBreaker",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an M-of-N HUMAN_ROOT quorum resets the GlobalCircuitBreaker."
+        }
+      ],
+      "invariants": [
+        "INV-CTRL-004",
+        "INV-CTRL-005",
+        "INV-CTRL-006",
+        "INV-CTRL-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

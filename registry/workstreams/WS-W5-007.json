@@ -1,0 +1,103 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W5-007",
+  "title": "S25 Autonomous Migration Runner App",
+  "description": "Implements isolated customer DXP migration pipeline execution runtime in apps/@objectcore/migration-runner.",
+  "wave": 5,
+  "owner_subsystem": "S25",
+  "owned_paths": [
+    "apps/@objectcore/migration-runner"
+  ],
+  "depends_on": [
+    "OC-WS-W0-007",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-001",
+    "OC-WS-W3-002",
+    "OC-WS-W3-003",
+    "OC-WS-W3-004",
+    "OC-WS-W3-005",
+    "OC-WS-W4-002",
+    "OC-WS-W4-003",
+    "OC-WS-W4-004",
+    "OC-WS-W4-005",
+    "OC-WS-W4-014",
+    "OC-WS-W4-015"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006",
+    "OC-WS-W0-007"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-007",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-001",
+    "OC-WS-W3-002",
+    "OC-WS-W3-003",
+    "OC-WS-W3-004",
+    "OC-WS-W3-005",
+    "OC-WS-W4-002",
+    "OC-WS-W4-003",
+    "OC-WS-W4-004",
+    "OC-WS-W4-005",
+    "OC-WS-W4-014",
+    "OC-WS-W4-015"
+  ],
+  "contracts_produced": [
+    "OC-CTR-DELIV-001"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-CUTOVER-001",
+    "OC-CTR-DECIDE-001",
+    "OC-CTR-DECIDE-002",
+    "OC-CTR-DECIDE-003",
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-GOV-001",
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-GRAPH-003",
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-LIFT-001",
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002",
+    "OC-CTR-PARITY-001",
+    "OC-CTR-PROOF-003",
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-COMPANY-CONTRACTS",
+    "harness_path": "contracts/@objectcore/company-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-DELIV-001"
+    ],
+    "conformance_mode": "e2e-harness"
+  },
+  "gate_id": "OC-GATE-005"
+}

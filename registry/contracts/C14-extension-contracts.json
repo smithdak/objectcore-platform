@@ -1,0 +1,648 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C14",
+  "owner_subsystem": "S14",
+  "spec_doc": "spec/05-neuro-symbolic-decision-autonomy.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-EXT-001",
+      "title": "Capability-Gated Extension Registration & Manifest Validation",
+      "owner_subsystem": "S14",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Governs registration, S04::ProofBundle verification, additive evolution, bidirectional major-version codec enforcement, and active epoch resolution across all five OC-REG-* extension families (OC-REG-DXP-ADAPTER, OC-REG-SURFACE-COMPILER, OC-REG-PROOF-RULE, OC-REG-CAUSAL-EVAL, OC-REG-PROTOCOL-TRANSPORT) with unconditional L0 rejection.",
+      "operations": [
+        {
+          "name": "RegisterExtension",
+          "description": "Validates ExtensionManifest signature, capability attenuation, L1-L4 ring bounds, additive/codec rules, and S04::ProofBundle before registering the extension at a new epoch.",
+          "capability_required": "OC-CAP-EXT-REGISTER",
+          "input_type": "RegisterExtensionInput",
+          "output_type": "ExtensionRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability chain failed S01::VerifyCapability for OC-CAP-EXT-REGISTER.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_L0_IMMUTABLE_REJECTED",
+              "description": "Manifest targets layer 0 or L0-immutable-tcb ring, which cannot be registered dynamically.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_INVALID_MANIFEST",
+              "description": "Manifest signature, digest, or capability ceiling declaration failed validation.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_UNKNOWN_FAMILY",
+              "description": "Extension family is outside the five registered OC-REG-* families.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_CODEC_REQUIRED_ON_MAJOR",
+              "description": "Major version bump lacks a bidirectional roundtrip-proven CodecDescriptor.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_COMPATIBILITY_INCOMPATIBLE",
+              "description": "Extension violates additive-only evolution or unknown-field preservation.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_PROOF_BUNDLE_INVALID",
+              "description": "Attached S04::ProofBundle failed S04::VerifyProofBundle.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-REGISTER, manifest.lattice_scope, now_utc_ms) verifies",
+            "manifest.target_layer >= 1 and manifest.target_ring != L0-immutable-tcb",
+            "S04::VerifyProofBundle(proof_bundle) returns valid == true"
+          ],
+          "postconditions": [
+            "Registers immutable ExtensionManifest bound to monotonically incremented epoch_id and sets initial ExtensionBindingRecord.status = ACTIVE (retrievable via ResolveActiveExtension)"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "CheckExtensionCompatibility",
+          "description": "Evaluates pure algebraic version x capability meet between an ExtensionManifest and host contract semver.",
+          "capability_required": "public-pure",
+          "input_type": "CheckCompatibilityInput",
+          "output_type": "CompatibilityMeetResult",
+          "errors": [
+            {
+              "code": "E_EXT_CODEC_REQUIRED_ON_MAJOR",
+              "description": "Major version divergence requires a bidirectional CodecDescriptor.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_COMPATIBILITY_INCOMPATIBLE",
+              "description": "Host contract semver or capability ceiling cannot satisfy extension requirements.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "manifest.semver and host_contract_semver are valid semantic versions"
+          ],
+          "postconditions": [
+            "Returns effective_capabilities intersection and deterministic requires_codec flag"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "ResolveActiveExtension",
+          "description": "Resolves the active or pinned-epoch ExtensionBindingRecord for a given ExtensionFamily and extension_id.",
+          "capability_required": "OC-CAP-EXT-READ",
+          "input_type": "ResolveExtensionInput",
+          "output_type": "ExtensionBindingRecord",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Requested extension_id or epoch does not exist in family registry.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-READ, global_scope, now_utc_ms) verifies"
+          ],
+          "postconditions": [
+            "Returns immutable ExtensionBindingRecord for requested or current active epoch"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "DeprecateExtension",
+          "description": "Transitions an L1-L4 extension epoch into DEPRECATED or REVOKED status.",
+          "capability_required": "OC-CAP-EXT-GOVERN",
+          "input_type": "DeprecateExtensionInput",
+          "output_type": "ExtensionLifecycleReceipt",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-GOVERN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Target extension_id and epoch_id not found.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_L0_IMMUTABLE_REJECTED",
+              "description": "L0 components are immutable and excluded from extension lifecycle operations.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-GOVERN, global_scope, now_utc_ms) verifies"
+          ],
+          "postconditions": [
+            "Updates extension status to DEPRECATED and emits OC-EVT-EXT-DEPRECATED"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ExtensionFamily": {
+          "kind": "enum",
+          "description": "The five canonical OC-REG-* extension registry families governed by S14.",
+          "variants": [
+            "OC-REG-DXP-ADAPTER",
+            "OC-REG-SURFACE-COMPILER",
+            "OC-REG-PROOF-RULE",
+            "OC-REG-CAUSAL-EVAL",
+            "OC-REG-PROTOCOL-TRANSPORT"
+          ]
+        },
+        "TcbRingTag": {
+          "kind": "enum",
+          "description": "Topological trust ring tag matching subsystem.schema.json tcb_ring.",
+          "variants": [
+            "L0-immutable-tcb",
+            "L1-core-ring",
+            "L2-engine-ring",
+            "L3-adapter-ring",
+            "L4-company-ring"
+          ]
+        },
+        "ExtensionStatus": {
+          "kind": "enum",
+          "description": "Lifecycle status of a registered extension epoch.",
+          "variants": [
+            "REGISTERED",
+            "ACTIVE",
+            "DRAINING",
+            "DEPRECATED",
+            "REVOKED"
+          ]
+        },
+        "CodecDescriptor": {
+          "kind": "struct",
+          "description": "Bidirectional roundtrip-verified schema codec required across major extension upgrades.",
+          "fields": {
+            "codec_id": { "type": "string", "required": true },
+            "from_major": { "type": "uint16", "required": true },
+            "to_major": { "type": "uint16", "required": true },
+            "bidirectional": { "type": "boolean", "required": true },
+            "roundtrip_proof_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ExtensionManifest": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-EXT-ExtensionManifest@v1.0. Signed metadata manifest for an L1-L4 extension.",
+          "extensible": true,
+          "fields": {
+            "extension_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "target_layer": { "type": "uint8", "required": true },
+            "target_ring": { "type": "TcbRingTag", "required": true },
+            "semver": { "type": "string", "required": true },
+            "host_contract_id": { "type": "string", "required": true },
+            "min_host_contract_semver": { "type": "string", "required": true },
+            "additive_only_verified": { "type": "boolean", "required": true },
+            "unknown_preservation": { "type": "boolean", "required": true },
+            "codec_descriptor": { "type": "CodecDescriptor | null", "required": true },
+            "declared_capabilities": { "type": "string[]", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "manifest_digest": { "type": "S01::ContentDigest", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "author_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "RegisterExtensionInput": {
+          "kind": "struct",
+          "description": "Input payload for RegisterExtension.",
+          "fields": {
+            "manifest": { "type": "ExtensionManifest", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "required_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "ExtensionRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Receipt returned upon valid extension registration.",
+          "fields": {
+            "extension_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "semver": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "manifest_digest": { "type": "S01::ContentDigest", "required": true },
+            "proof_bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "registered_at_tx": { "type": "uint64", "required": true }
+          }
+        },
+        "CheckCompatibilityInput": {
+          "kind": "struct",
+          "description": "Input payload for CheckExtensionCompatibility.",
+          "fields": {
+            "manifest": { "type": "ExtensionManifest", "required": true },
+            "host_contract_semver": { "type": "string", "required": true },
+            "previous_major_version": { "type": "uint16", "required": true },
+            "capability_ceiling": { "type": "string[]", "required": true }
+          }
+        },
+        "CompatibilityMeetResult": {
+          "kind": "struct",
+          "description": "Algebraic version x capability meet output.",
+          "fields": {
+            "compatible": { "type": "boolean", "required": true },
+            "effective_capabilities": { "type": "string[]", "required": true },
+            "requires_codec": { "type": "boolean", "required": true },
+            "reason_code": { "type": "string | null", "required": true }
+          }
+        },
+        "ResolveExtensionInput": {
+          "kind": "struct",
+          "description": "Input payload for ResolveActiveExtension.",
+          "fields": {
+            "family": { "type": "ExtensionFamily", "required": true },
+            "extension_id": { "type": "string", "required": true },
+            "requested_epoch": { "type": "uint64 | null", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "ExtensionBindingRecord": {
+          "kind": "struct",
+          "description": "Resolved extension manifest bound to its active epoch and status.",
+          "fields": {
+            "extension_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "active_epoch": { "type": "uint64", "required": true },
+            "status": { "type": "ExtensionStatus", "required": true },
+            "manifest": { "type": "ExtensionManifest", "required": true },
+            "manifest_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "DeprecateExtensionInput": {
+          "kind": "struct",
+          "description": "Input payload for DeprecateExtension.",
+          "fields": {
+            "family": { "type": "ExtensionFamily", "required": true },
+            "extension_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "ExtensionLifecycleReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming status transition of a registered extension epoch.",
+          "fields": {
+            "extension_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "new_status": { "type": "ExtensionStatus", "required": true },
+            "updated_at_tx": { "type": "uint64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-EXT-REGISTERED",
+          "name": "ExtensionRegistered",
+          "payload_type": "ExtensionRegistrationReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an L1-L4 extension passes verification and is bound to a new epoch."
+        },
+        {
+          "event_id": "OC-EVT-EXT-DEPRECATED",
+          "name": "ExtensionDeprecated",
+          "payload_type": "ExtensionLifecycleReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an extension epoch is deprecated or revoked."
+        }
+      ],
+      "invariants": [
+        "INV-EXT-001",
+        "INV-EXT-002",
+        "INV-EXT-003",
+        "INV-EXT-004",
+        "INV-EXT-005",
+        "INV-EXT-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-EXT-002",
+      "title": "4-Phase Epoch-Draining Hot-Swap Coordinator",
+      "owner_subsystem": "S14",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Coordinates zero-tearing 4-phase epoch-draining hot-swaps (PREPARE_SHADOW -> DUAL_EPOCH_DRAIN -> ATOMIC_CUTOVER -> RETIRE_OLD, plus ROLLED_BACK) strictly across Layers L1-L4 after verifying S01::AdmissionReceipt and S04::ProofBundle.",
+      "operations": [
+        {
+          "name": "BeginEpochHotSwap",
+          "description": "Initiates PHASE_1_PREPARE_SHADOW for an L1-L4 extension upgrade after verifying S01 AdmissionReceipt, S04 ProofBundle, and shadow warmup health.",
+          "capability_required": "OC-CAP-EXT-HOTSWAP",
+          "input_type": "BeginHotSwapInput",
+          "output_type": "HotSwapState",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-HOTSWAP capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_L0_HOTSWAP_FORBIDDEN",
+              "description": "Target layer 0 or L0-immutable-tcb cannot be hot-swapped.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Active extension epoch to replace does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_ADMISSION_REQUIRED",
+              "description": "S01::AdmissionDecision was not AdmissionReceipt or mismatched artifact digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_PROOF_BUNDLE_INVALID",
+              "description": "Attached S04::ProofBundle failed verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_SHADOW_WARMUP_FAILED",
+              "description": "Candidate extension failed shadow warmup health verification.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-HOTSWAP, candidate_manifest.lattice_scope, now_utc_ms) verifies",
+            "candidate_manifest.target_layer >= 1 and candidate_manifest.target_ring != L0-immutable-tcb",
+            "admission_decision is S01::AdmissionReceipt and shadow_health_passed == true"
+          ],
+          "postconditions": [
+            "Creates HotSwapState in PHASE_1_PREPARE_SHADOW with drain_deadline_utc_ms = now_utc_ms + drain_timeout_ms"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AdvanceHotSwapPhase",
+          "description": "Advances a hot-swap monotonically through PHASE_2_DUAL_EPOCH_DRAIN, PHASE_3_ATOMIC_CUTOVER (requiring observed_in_flight_old_epoch == 0), and PHASE_4_RETIRE_OLD.",
+          "capability_required": "OC-CAP-EXT-HOTSWAP",
+          "input_type": "AdvanceHotSwapInput",
+          "output_type": "HotSwapState",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-HOTSWAP capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_L0_HOTSWAP_FORBIDDEN",
+              "description": "Hot-swap operations on L0 are unconditionally forbidden.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Target swap_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_DRAIN_TIMEOUT",
+              "description": "Old epoch in-flight requests failed to drain to zero before drain_deadline_utc_ms.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_INVALID_PHASE_TRANSITION",
+              "description": "Expected phase mismatch or premature cutover with non-zero in-flight requests.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-HOTSWAP, global_scope, now_utc_ms) verifies",
+            "Advancing to PHASE_3_ATOMIC_CUTOVER requires observed_in_flight_old_epoch == 0 and now_utc_ms <= drain_deadline_utc_ms"
+          ],
+          "postconditions": [
+            "Advances HotSwapPhase deterministically without mid-flight tearing"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "RollbackHotSwap",
+          "description": "Atomically reverts active pointer to old_epoch and transitions HotSwapState to ROLLED_BACK.",
+          "capability_required": "OC-CAP-EXT-HOTSWAP",
+          "input_type": "RollbackHotSwapInput",
+          "output_type": "HotSwapState",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-HOTSWAP capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Target swap_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_SWAP_ROLLBACK_FAILED",
+              "description": "Swap already completed PHASE_4_RETIRE_OLD and old_epoch is retired.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-HOTSWAP, global_scope, now_utc_ms) verifies",
+            "Current phase != PHASE_4_RETIRE_OLD"
+          ],
+          "postconditions": [
+            "Restores old_epoch as active and marks phase = ROLLED_BACK"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "GetHotSwapState",
+          "description": "Reads the current HotSwapState for a given swap_id.",
+          "capability_required": "OC-CAP-EXT-READ",
+          "input_type": "GetHotSwapStateInput",
+          "output_type": "HotSwapState",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXT-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXT_EXTENSION_NOT_FOUND",
+              "description": "Target swap_id does not exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-EXT-READ, global_scope, now_utc_ms) verifies"
+          ],
+          "postconditions": [
+            "Returns immutable HotSwapState snapshot"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "HotSwapPhase": {
+          "kind": "enum",
+          "description": "Four-phase epoch-draining state machine phases plus terminal rollback state.",
+          "variants": [
+            "PHASE_1_PREPARE_SHADOW",
+            "PHASE_2_DUAL_EPOCH_DRAIN",
+            "PHASE_3_ATOMIC_CUTOVER",
+            "PHASE_4_RETIRE_OLD",
+            "ROLLED_BACK"
+          ]
+        },
+        "HotSwapState": {
+          "kind": "struct",
+          "description": "Current execution state of a 4-phase epoch-draining extension swap.",
+          "fields": {
+            "swap_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "extension_id": { "type": "string", "required": true },
+            "target_layer": { "type": "uint8", "required": true },
+            "target_ring": { "type": "TcbRingTag", "required": true },
+            "old_epoch": { "type": "uint64", "required": true },
+            "new_epoch": { "type": "uint64", "required": true },
+            "phase": { "type": "HotSwapPhase", "required": true },
+            "in_flight_old_epoch": { "type": "uint32", "required": true },
+            "drain_deadline_utc_ms": { "type": "uint64", "required": true },
+            "admission_receipt_digest": { "type": "S01::ContentDigest", "required": true },
+            "state_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "BeginHotSwapInput": {
+          "kind": "struct",
+          "description": "Input payload for BeginEpochHotSwap.",
+          "fields": {
+            "swap_id": { "type": "string", "required": true },
+            "family": { "type": "ExtensionFamily", "required": true },
+            "extension_id": { "type": "string", "required": true },
+            "candidate_manifest": { "type": "ExtensionManifest", "required": true },
+            "admission_decision": { "type": "S01::AdmissionDecision", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "drain_timeout_ms": { "type": "uint64", "required": true },
+            "shadow_health_passed": { "type": "boolean", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "AdvanceHotSwapInput": {
+          "kind": "struct",
+          "description": "Input payload for AdvanceHotSwapPhase.",
+          "fields": {
+            "swap_id": { "type": "string", "required": true },
+            "expected_phase": { "type": "HotSwapPhase", "required": true },
+            "observed_in_flight_old_epoch": { "type": "uint32", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "RollbackHotSwapInput": {
+          "kind": "struct",
+          "description": "Input payload for RollbackHotSwap.",
+          "fields": {
+            "swap_id": { "type": "string", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "GetHotSwapStateInput": {
+          "kind": "struct",
+          "description": "Input payload for GetHotSwapState.",
+          "fields": {
+            "swap_id": { "type": "string", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-EXT-HOTSWAP-STARTED",
+          "name": "HotSwapStarted",
+          "payload_type": "HotSwapState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when PHASE_1_PREPARE_SHADOW begins for an L1-L4 extension swap."
+        },
+        {
+          "event_id": "OC-EVT-EXT-HOTSWAP-PHASE-ADVANCED",
+          "name": "HotSwapPhaseAdvanced",
+          "payload_type": "HotSwapState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a hot-swap advances through drain, atomic cutover, or old-epoch retirement."
+        },
+        {
+          "event_id": "OC-EVT-EXT-HOTSWAP-ROLLED-BACK",
+          "name": "HotSwapRolledBack",
+          "payload_type": "HotSwapState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a hot-swap reverts atomically to old_epoch."
+        }
+      ],
+      "invariants": [
+        "INV-EXT-001",
+        "INV-EXT-003",
+        "INV-EXT-006",
+        "INV-EXT-007",
+        "INV-EXT-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

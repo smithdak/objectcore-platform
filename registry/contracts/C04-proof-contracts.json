@@ -1,0 +1,1007 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C04",
+  "owner_subsystem": "S04",
+  "spec_doc": "spec/04-verification-as-proof-compiler.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-PROOF-001",
+      "title": "Design, Accessibility Invariant Verifier & OC-REG-PROOF-RULE Port",
+      "owner_subsystem": "S04",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Deterministic proof compiler verifying design-token compliance, WCAG 2.2 AA/AAA contrast ratios, focus-graph reachability and trap-freedom, semantic landmark order, and viewport reflow invariants over VerifiableArtifactIR, plus hosting the OC-REG-PROOF-RULE bounded-step plugin port.",
+      "operations": [
+        {
+          "name": "CompileDesignA11yProof",
+          "description": "Compiles VerifiableArtifactIR against design-token and WCAG 2.2 AA/AAA invariants, emitting either a DESIGN_A11Y ProofReceipt or a CounterexampleWitness list with a COUNTEREXAMPLE_WITNESS ProofReceipt.",
+          "capability_required": "OC-CAP-PROOF-COMPILE",
+          "input_type": "CompileDesignA11yInput",
+          "output_type": "DesignA11yProofResult",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PROOF-COMPILE.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_INVALID_ARTIFACT_IR",
+              "description": "VerifiableArtifactIR failed canonical schema or digest validation.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_DESIGN_TOKEN_VIOLATION",
+              "description": "Artifact contains raw literal style override or unregistered design token binding.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_WCAG_CONTRAST_FAILED",
+              "description": "One or more computed style nodes violate WCAG 2.2 AA/AAA contrast thresholds.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_FOCUS_GRAPH_CYCLE_OR_UNREACHABLE",
+              "description": "Keyboard focus graph contains unreachable interactive elements or an unexited keyboard trap SCC.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_LANDMARK_VIOLATION",
+              "description": "Semantic landmark hierarchy or heading sequence violates structural accessibility rules.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_VIEWPORT_REFLOW_FAILED",
+              "description": "Viewport reflow check detected horizontal overflow, clipping, or overlapping bounding boxes.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_SELF_ATTESTATION_FORBIDDEN",
+              "description": "Verifier principal matches proposer_principal_id, violating separation of duties.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-COMPILE, lattice_scope, eval_time) verifies",
+            "verifier_principal.id != proposer_principal_id",
+            "artifact.artifact_digest matches S01::ComputeCanonicalDigest of artifact payload"
+          ],
+          "postconditions": [
+            "All design-token, contrast, focus-graph, landmark, and reflow checks execute deterministically with zero advisory warnings",
+            "Emits signed S01::ProofReceipt (DESIGN_A11Y on pass, COUNTEREXAMPLE_WITNESS on fail)"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ValidateDesignA11yPure",
+          "description": "Executes pure, side-effect-free design-token and WCAG 2.2 validation over VerifiableArtifactIR without issuing a signed ProofReceipt.",
+          "capability_required": "public-pure",
+          "input_type": "VerifiableArtifactIR",
+          "output_type": "DesignA11yCheckReport",
+          "errors": [
+            {
+              "code": "E_PROOF_INVALID_ARTIFACT_IR",
+              "description": "VerifiableArtifactIR is structurally malformed or contains invalid sRGB hex values.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_DESIGN_TOKEN_VIOLATION",
+              "description": "Design token binding uses raw literal override or invalid token set digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_WCAG_CONTRAST_FAILED",
+              "description": "Contrast ratio falls below ConformanceLevel minimum for text or UI component.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_FOCUS_GRAPH_CYCLE_OR_UNREACHABLE",
+              "description": "Focus graph has unreachable interactive nodes or unexited keyboard traps.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_LANDMARK_VIOLATION",
+              "description": "Missing main landmark, duplicate banner/contentinfo, or skipped heading level.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_VIEWPORT_REFLOW_FAILED",
+              "description": "Viewport scroll width exceeds viewport_width_px or clipped/overlapping elements exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "VerifiableArtifactIR has non-empty artifact_id and valid target_coord"
+          ],
+          "postconditions": [
+            "Returns bit-deterministic DesignA11yCheckReport with exhaustive CounterexampleWitness entries"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RegisterProofRulePlugin",
+          "description": "Registers a pure, bounded-step domain proof-rule evaluator under the OC-REG-PROOF-RULE plugin port and persists its immutable descriptor in S02.",
+          "capability_required": "OC-CAP-PROOF-RULE-REGISTER",
+          "input_type": "RegisterProofRuleInput",
+          "output_type": "ProofRuleRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PROOF-RULE-REGISTER.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_RULE_IMPURE_OR_BOUND_EXCEEDED",
+              "description": "ProofRuleAst contains disallowed side effects or max_eval_steps exceeds 4096.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-RULE-REGISTER, global_scope, eval_time) verifies",
+            "max_eval_steps >= 1 and max_eval_steps <= 4096",
+            "severity == HARD_VETO"
+          ],
+          "postconditions": [
+            "Persists immutable rule descriptor in S02 via S02::AppendAssertion",
+            "Returns ProofRuleRegistrationReceipt with rule_digest and tx_commit_hash"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "EvaluateProofRulePlugin",
+          "description": "Evaluates a registered OC-REG-PROOF-RULE plugin purely over a canonical domain payload within max_eval_steps.",
+          "capability_required": "OC-CAP-PROOF-COMPILE",
+          "input_type": "EvaluateProofRuleInput",
+          "output_type": "ProofRuleEvalResult",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PROOF-COMPILE.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_RULE_NOT_FOUND",
+              "description": "Requested rule_id is not registered under OC-REG-PROOF-RULE.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_RULE_IMPURE_OR_BOUND_EXCEEDED",
+              "description": "Evaluation exceeded registered max_eval_steps step budget.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_INVALID_ARTIFACT_IR",
+              "description": "Target canonical_payload does not match target_digest.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-COMPILE, target_coord, eval_time) verifies",
+            "rule_id exists in active OC-REG-PROOF-RULE registry"
+          ],
+          "postconditions": [
+            "Returns deterministic RuleVerdict with steps_used <= max_eval_steps and witnesses on failure"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "ConformanceLevel": {
+          "kind": "enum",
+          "description": "Target WCAG 2.2 accessibility conformance level enforced during design and a11y proof compilation.",
+          "variants": [
+            "WCAG_22_AA",
+            "WCAG_22_AAA"
+          ]
+        },
+        "ProofRuleSeverity": {
+          "kind": "enum",
+          "description": "Severity classification for proof rules; zero advisory-only warnings are permitted.",
+          "variants": [
+            "HARD_VETO"
+          ]
+        },
+        "DesignTokenBinding": {
+          "kind": "struct",
+          "description": "Binding between a UI component property and an approved semantic design token.",
+          "fields": {
+            "token_id": { "type": "string", "required": true },
+            "token_category": { "type": "COLOR | SPACING | TYPOGRAPHY | ELEVATION | MOTION", "required": true },
+            "bound_value": { "type": "string", "required": true },
+            "allowed_token_set_digest": { "type": "S01::ContentDigest", "required": true },
+            "is_raw_literal_override": { "type": "boolean", "required": true }
+          }
+        },
+        "ComputedStyleNode": {
+          "kind": "struct",
+          "description": "Pre-render resolved token colors, typography scale, and deterministic CSS box-model target bounds (or post-render PoP edge measurements) for WCAG contrast and target-size verification.",
+          "fields": {
+            "node_id": { "type": "string", "required": true },
+            "fg_srgb_hex": { "type": "string", "required": true },
+            "bg_srgb_hex": { "type": "string", "required": true },
+            "font_size_px_milli": { "type": "uint32", "required": true },
+            "font_weight": { "type": "uint16", "required": true },
+            "is_ui_component": { "type": "boolean", "required": true },
+            "bounding_width_px_milli": { "type": "uint32", "required": true },
+            "bounding_height_px_milli": { "type": "uint32", "required": true }
+          }
+        },
+        "FocusGraphEdge": {
+          "kind": "struct",
+          "description": "Directed keyboard navigation edge between interactive nodes.",
+          "fields": {
+            "from_node_id": { "type": "string", "required": true },
+            "to_node_id": { "type": "string", "required": true },
+            "tab_index": { "type": "int32", "required": true },
+            "is_keyboard_trap_exit": { "type": "boolean", "required": true }
+          }
+        },
+        "SemanticLandmarkNode": {
+          "kind": "struct",
+          "description": "Semantic ARIA landmark or heading node in the compiled UI hierarchy.",
+          "fields": {
+            "node_id": { "type": "string", "required": true },
+            "landmark_role": { "type": "BANNER | NAVIGATION | MAIN | COMPLEMENTARY | CONTENTINFO | REGION | INTERACTIVE", "required": true },
+            "heading_level": { "type": "uint8 | null", "required": true },
+            "accessible_name": { "type": "string", "required": true },
+            "parent_landmark_id": { "type": "string | null", "required": true }
+          }
+        },
+        "ViewportConstraint": {
+          "kind": "struct",
+          "description": "Deterministic pre-render box-model layout reflow constraint at a canonical responsive breakpoint (width/flex/grid bounds before browser paint; live PoP runtime CWV and rendered viewport drift are verified separately by EdgeRenderEnvelope).",
+          "fields": {
+            "viewport_width_px": { "type": "uint16", "required": true },
+            "viewport_height_px": { "type": "uint16", "required": true },
+            "scroll_width_px": { "type": "uint32", "required": true },
+            "clipped_node_ids": { "type": "string[]", "required": true },
+            "overlapping_pairs": { "type": "string[]", "required": true }
+          }
+        },
+        "VerifiableArtifactIR": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-PROOF-VerifiableArtifactIR@v1.0. Framework-agnostic verification IR extracted from experience artifacts.",
+          "extensible": true,
+          "fields": {
+            "artifact_id": { "type": "string", "required": true },
+            "artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "conformance_level": { "type": "ConformanceLevel", "required": true },
+            "design_tokens": { "type": "DesignTokenBinding[]", "required": true },
+            "style_nodes": { "type": "ComputedStyleNode[]", "required": true },
+            "initial_focus_node_id": { "type": "string | null", "required": true },
+            "focus_edges": { "type": "FocusGraphEdge[]", "required": true },
+            "landmarks": { "type": "SemanticLandmarkNode[]", "required": true },
+            "viewport_checks": { "type": "ViewportConstraint[]", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "CounterexampleWitness": {
+          "kind": "struct",
+          "description": "Structured, machine-actionable witness pinpointing an exact invariant violation.",
+          "fields": {
+            "witness_id": { "type": "string", "required": true },
+            "rule_id": { "type": "string", "required": true },
+            "invariant_id": { "type": "string", "required": true },
+            "target_node_id": { "type": "string", "required": true },
+            "property_path": { "type": "string", "required": true },
+            "observed_value": { "type": "string", "required": true },
+            "expected_constraint": { "type": "string", "required": true },
+            "witness_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "CounterexampleWitnessBundle": {
+          "kind": "struct",
+          "description": "Canonical bundle of CounterexampleWitness records paired with a COUNTEREXAMPLE_WITNESS S01::ProofReceipt.",
+          "fields": {
+            "artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "witnesses": { "type": "CounterexampleWitness[]", "required": true },
+            "bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "counterexample_receipt": { "type": "S01::ProofReceipt", "required": true }
+          }
+        },
+        "DesignA11yCheckReport": {
+          "kind": "struct",
+          "description": "Pure deterministic validation summary produced by ValidateDesignA11yPure.",
+          "fields": {
+            "passed": { "type": "boolean", "required": true },
+            "artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "contrast_checks_count": { "type": "uint32", "required": true },
+            "focus_reachable_count": { "type": "uint32", "required": true },
+            "token_checks_count": { "type": "uint32", "required": true },
+            "witnesses": { "type": "CounterexampleWitness[]", "required": true }
+          }
+        },
+        "CompileDesignA11yInput": {
+          "kind": "struct",
+          "description": "Input payload for CompileDesignA11yProof.",
+          "fields": {
+            "artifact": { "type": "VerifiableArtifactIR", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "merkle_root": { "type": "S01::ContentDigest", "required": true },
+            "merkle_leaf_index": { "type": "uint32", "required": true },
+            "merkle_inclusion_path": { "type": "S01::MerkleStep[]", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "valid_until_tx": { "type": "uint64", "required": true },
+            "valid_until_utc_ms": { "type": "uint64", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DesignA11yProofResult": {
+          "kind": "struct",
+          "description": "Signed compilation result emitted by CompileDesignA11yProof.",
+          "fields": {
+            "passed": { "type": "boolean", "required": true },
+            "report": { "type": "DesignA11yCheckReport", "required": true },
+            "proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "counterexamples": { "type": "CounterexampleWitness[]", "required": true }
+          }
+        },
+        "ProofRuleAst": {
+          "kind": "union",
+          "description": "Bounded pure predicate AST accepted by the OC-REG-PROOF-RULE plugin port.",
+          "variants": [
+            "TOKEN_SET_CHECK",
+            "CONTRAST_RATIO_CHECK",
+            "GRAPH_REACHABLE",
+            "GRAPH_ACYCLIC",
+            "NUMERIC_BOUND",
+            "SCHEMA_PREDICATE"
+          ]
+        },
+        "RegisterProofRuleInput": {
+          "kind": "struct",
+          "description": "Input payload for RegisterProofRulePlugin.",
+          "fields": {
+            "rule_id": { "type": "string", "required": true },
+            "semver": { "type": "string", "required": true },
+            "rule_domain": { "type": "string", "required": true },
+            "rule_ast": { "type": "ProofRuleAst", "required": true },
+            "max_eval_steps": { "type": "uint16", "required": true },
+            "severity": { "type": "ProofRuleSeverity", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "ProofRuleRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Immutable receipt confirming registration of a rule plugin in OC-REG-PROOF-RULE.",
+          "fields": {
+            "rule_id": { "type": "string", "required": true },
+            "rule_digest": { "type": "S01::ContentDigest", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        },
+        "EvaluateProofRuleInput": {
+          "kind": "struct",
+          "description": "Input payload for EvaluateProofRulePlugin.",
+          "fields": {
+            "rule_id": { "type": "string", "required": true },
+            "target_digest": { "type": "S01::ContentDigest", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "canonical_payload": { "type": "S02::CanonicalMap", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "RuleVerdict": {
+          "kind": "struct",
+          "description": "Deterministic verdict produced by an OC-REG-PROOF-RULE plugin evaluation.",
+          "fields": {
+            "rule_id": { "type": "string", "required": true },
+            "passed": { "type": "boolean", "required": true },
+            "steps_used": { "type": "uint16", "required": true },
+            "witnesses": { "type": "CounterexampleWitness[]", "required": true }
+          }
+        },
+        "ProofRuleEvalResult": {
+          "kind": "struct",
+          "description": "Result envelope returned by EvaluateProofRulePlugin.",
+          "fields": {
+            "verdict": { "type": "RuleVerdict", "required": true },
+            "result_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PROOF-DESIGN-A11Y-COMPILED",
+          "name": "DesignA11yProofCompiled",
+          "payload_type": "DesignA11yProofResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when VerifiableArtifactIR passes all design-token and WCAG 2.2 invariants and receives a DESIGN_A11Y ProofReceipt."
+        },
+        {
+          "event_id": "OC-EVT-PROOF-DESIGN-A11Y-FAILED",
+          "name": "DesignA11yProofFailed",
+          "payload_type": "CounterexampleWitnessBundle",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when VerifiableArtifactIR fails design or accessibility checks and emits CounterexampleWitnesses."
+        },
+        {
+          "event_id": "OC-EVT-PROOF-RULE-REGISTERED",
+          "name": "ProofRulePluginRegistered",
+          "payload_type": "ProofRuleRegistrationReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a new pure proof-rule plugin is registered under OC-REG-PROOF-RULE."
+        }
+      ],
+      "invariants": [
+        "INV-PROOF-001",
+        "INV-PROOF-002",
+        "INV-PROOF-003",
+        "INV-PROOF-008",
+        "INV-PROOF-009",
+        "INV-PROOF-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PROOF-002",
+      "title": "Evidence-Bound Claim Closure Verifier",
+      "owner_subsystem": "S04",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Verifies that every normative ClaimNode in a bi-temporal hypergraph snapshot is closed under non-revoked, non-expired, lattice-compatible EvidenceHyperEdges without active NegatesEdge contradictions.",
+      "operations": [
+        {
+          "name": "VerifyClaimClosure",
+          "description": "Verifies full evidence-bound claim closure at (branch_id, tx_time, eval_time_ns, target_coord) and issues a CLAIM_EVIDENCE or COUNTEREXAMPLE_WITNESS ProofReceipt.",
+          "capability_required": "OC-CAP-PROOF-VERIFY-CLAIM",
+          "input_type": "VerifyClaimClosureInput",
+          "output_type": "ClaimClosureProofResult",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PROOF-VERIFY-CLAIM.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_UNCITED",
+              "description": "Normative ClaimNode lacks a valid EvidenceHyperEdge meeting confidence and depth thresholds.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_EVIDENCE_EXPIRED",
+              "description": "Bound EvidenceRecord is revoked or has valid_window outside eval_time_ns.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_LATTICE_MISMATCH",
+              "description": "EvidenceHyperEdge or EvidenceRecord lattice_coord does not generalize target_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_CONTRADICTED",
+              "description": "Active NegatesEdge contradicts ClaimNode at overlapping valid_window and lattice_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_SELF_ATTESTATION_FORBIDDEN",
+              "description": "Verifier principal matches proposer_principal_id.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-VERIFY-CLAIM, lattice_scope, eval_time) verifies",
+            "verifier_principal.id != proposer_principal_id"
+          ],
+          "postconditions": [
+            "Computes min_evidence_valid_until_ns across all bound evidence records and sets receipt.valid_until_utc_ms <= min_evidence_valid_until_ns / 1_000_000",
+            "Emits signed S01::ProofReceipt (CLAIM_EVIDENCE on full closure, COUNTEREXAMPLE_WITNESS on failure)"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AuditClaimDependencyDAG",
+          "description": "Executes read-only claim-evidence DAG closure inspection and returns a ClaimClosureReport without minting a ProofReceipt.",
+          "capability_required": "OC-CAP-PROOF-READ",
+          "input_type": "AuditClaimDAGInput",
+          "output_type": "ClaimClosureReport",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PROOF-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_UNCITED",
+              "description": "Claim dependency DAG contains uncited normative claim.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_EVIDENCE_EXPIRED",
+              "description": "Supporting evidence expired or revoked at eval_time_ns.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_LATTICE_MISMATCH",
+              "description": "Supporting evidence lattice coordinate fails containment check.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_CLAIM_CONTRADICTED",
+              "description": "Active contradiction edge invalidates claim closure.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-READ, target_coord, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Returns deterministic ClaimClosureReport over the pinned (branch_id, tx_time) snapshot"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ClaimPolarity": {
+          "kind": "enum",
+          "description": "Classification of factual or normative claims tracked in S02.",
+          "variants": [
+            "NORMATIVE",
+            "DESCRIPTIVE_BOUND",
+            "STATISTICAL_METRIC"
+          ]
+        },
+        "ClaimNode": {
+          "kind": "struct",
+          "description": "Hypergraph claim assertion subject to evidence-bound closure.",
+          "fields": {
+            "claim_id": { "type": "S02::NodeId", "required": true },
+            "assertion_digest": { "type": "S01::ContentDigest", "required": true },
+            "polarity": { "type": "ClaimPolarity", "required": true },
+            "requires_citation": { "type": "boolean", "required": true },
+            "statement_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true }
+          }
+        },
+        "EvidenceRecord": {
+          "kind": "struct",
+          "description": "Cryptographically anchored source evidence supporting one or more claims.",
+          "fields": {
+            "evidence_id": { "type": "S02::NodeId", "required": true },
+            "assertion_digest": { "type": "S01::ContentDigest", "required": true },
+            "source_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "confidence_bps": { "type": "uint16", "required": true },
+            "revoked": { "type": "boolean", "required": true }
+          }
+        },
+        "EvidenceHyperEdge": {
+          "kind": "struct",
+          "description": "N-ary hypergraph derivation edge binding a ClaimNode to supporting EvidenceRecords.",
+          "fields": {
+            "edge_id": { "type": "S02::EdgeId", "required": true },
+            "claim_id": { "type": "S02::NodeId", "required": true },
+            "evidence_ids": { "type": "S02::NodeId[]", "required": true },
+            "derivation_depth": { "type": "uint16", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true }
+          }
+        },
+        "ClaimClosurePolicy": {
+          "kind": "struct",
+          "description": "Thresholds governing claim-evidence DAG closure verification.",
+          "fields": {
+            "min_confidence_bps": { "type": "uint16", "required": true },
+            "max_derivation_depth": { "type": "uint16", "required": true },
+            "allow_descriptive_uncited": { "type": "boolean", "required": true },
+            "strict_contradiction_fail": { "type": "boolean", "required": true }
+          }
+        },
+        "VerifyClaimClosureInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyClaimClosure.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "target_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "claim_node_ids": { "type": "S02::NodeId[]", "required": true },
+            "policy": { "type": "ClaimClosurePolicy", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AuditClaimDAGInput": {
+          "kind": "struct",
+          "description": "Input payload for AuditClaimDependencyDAG.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "claim_node_ids": { "type": "S02::NodeId[]", "required": true },
+            "policy": { "type": "ClaimClosurePolicy", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ClaimClosureReport": {
+          "kind": "struct",
+          "description": "Detailed report of claim closure, evidence expiry horizon, and contradiction findings.",
+          "fields": {
+            "all_closed": { "type": "boolean", "required": true },
+            "verified_claim_count": { "type": "uint32", "required": true },
+            "bound_evidence_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "min_evidence_valid_until_ns": { "type": "int64 | null", "required": true },
+            "contradiction_edge_ids": { "type": "S02::EdgeId[]", "required": true },
+            "witnesses": { "type": "CounterexampleWitness[]", "required": true }
+          }
+        },
+        "ClaimClosureProofResult": {
+          "kind": "struct",
+          "description": "Signed claim closure result returned by VerifyClaimClosure.",
+          "fields": {
+            "passed": { "type": "boolean", "required": true },
+            "report": { "type": "ClaimClosureReport", "required": true },
+            "proof_receipt": { "type": "S01::ProofReceipt", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PROOF-CLAIM-VERIFIED",
+          "name": "ClaimClosureVerified",
+          "payload_type": "ClaimClosureProofResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when all target claims achieve valid, non-contradicted evidence closure."
+        },
+        {
+          "event_id": "OC-EVT-PROOF-CLAIM-REJECTED",
+          "name": "ClaimClosureRejected",
+          "payload_type": "ClaimClosureProofResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when one or more claims fail citation, expiry, lattice, or contradiction checks."
+        }
+      ],
+      "invariants": [
+        "INV-PROOF-001",
+        "INV-PROOF-004",
+        "INV-PROOF-005",
+        "INV-PROOF-008",
+        "INV-PROOF-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PROOF-003",
+      "title": "Rendered Edge Verification Probe & ProofBundle Compiler",
+      "owner_subsystem": "S04",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Verifies Point-of-Presence rendered edge envelopes via signed EdgeAttestationProbes and compiles Merkle-committed, domain-separated ProofBundles uniting S01::ProofReceipt[], ParityWitnesses, and CounterexampleWitnesses.",
+      "operations": [
+        {
+          "name": "VerifyEdgeRenderProbe",
+          "description": "Verifies a signed EdgeRenderEnvelope and EdgeAttestationProbe from an edge PoP against expected DOM, CSP, claim-disclosure, and contrast/CWV bounds.",
+          "capability_required": "OC-CAP-PROOF-EDGE-VERIFY",
+          "input_type": "VerifyEdgeRenderInput",
+          "output_type": "EdgeVerificationResult",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PROOF-EDGE-VERIFY.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_EDGE_DRIFT_DETECTED",
+              "description": "Rendered DOM, headers, claim disclosures, or contrast checks drifted from expected digests.",
+              "retryable": true
+            },
+            {
+              "code": "E_PROOF_EDGE_ATTESTATION_INVALID",
+              "description": "Edge runtime or probe signature, nonce, or key revocation verification failed.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_SELF_ATTESTATION_FORBIDDEN",
+              "description": "Probe principal matches proposer_principal_id.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-EDGE-VERIFY, envelope.target_coord, now_utc_ms) verifies",
+            "probe.probe_principal.id != proposer_principal_id"
+          ],
+          "postconditions": [
+            "On pass (passed == true), proof_receipt carries EDGE_RENDER (OC-PROOF-EDGE-RENDER) and anomaly_receipt is null",
+            "On drift (passed == false), proof_receipt carries COUNTEREXAMPLE_WITNESS (OC-PROOF-EDGE-COUNTEREXAMPLE), anomaly_receipt carries EDGE_RENDER (OC-PROOF-EDGE-ANOMALY), and counterexample names exact drift_fields"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "AssembleProofBundle",
+          "description": "Commits verified S01::ProofReceipt[], ParityWitnesses, and CounterexampleWitnesses into a domain-separated Merkle ProofBundle.",
+          "capability_required": "OC-CAP-PROOF-BUNDLE-ASSEMBLE",
+          "input_type": "AssembleProofBundleInput",
+          "output_type": "ProofBundle",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PROOF-BUNDLE-ASSEMBLE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_MERKLE_COMMIT_FAILED",
+              "description": "Merkle inclusion path or root commitment failed domain-separated validation.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_BUNDLE_INCOMPLETE",
+              "description": "One or more required_proof_kinds lack a verified ProofReceipt.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_SELF_ATTESTATION_FORBIDDEN",
+              "description": "Any receipt verifier_principal matches proposer_principal_id.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-BUNDLE-ASSEMBLE, target_coord, now_utc_ms) verifies",
+            "Every required_proof_kinds entry is present in receipts and passes S01::VerifyProofReceipt"
+          ],
+          "postconditions": [
+            "Constructs deterministic ProofBundle with proof-leaf/proof-node Merkle root and signed bundle_digest"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyProofBundle",
+          "description": "Independently verifies a ProofBundle digest, Merkle commitment, and all embedded S01::ProofReceipt[] against trusted verifiers and revocation state.",
+          "capability_required": "OC-CAP-PROOF-READ",
+          "input_type": "VerifyProofBundleInput",
+          "output_type": "ProofBundleVerificationResult",
+          "errors": [
+            {
+              "code": "E_PROOF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PROOF-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_MERKLE_COMMIT_FAILED",
+              "description": "Bundle Merkle root or canonical bundle_digest mismatch.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROOF_BUNDLE_INCOMPLETE",
+              "description": "Bundle is missing required proof kinds or contains failed receipts.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROOF-READ, expected_lattice_scope, now_utc_ms) verifies"
+          ],
+          "postconditions": [
+            "Returns ProofBundleVerificationResult confirming all embedded receipts and Merkle paths"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "EdgeRenderEnvelope": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-PROOF-EdgeRenderEnvelope@v1.0. Signed telemetry and DOM/CSP digest envelope captured at an edge PoP.",
+          "extensible": true,
+          "fields": {
+            "envelope_id": { "type": "string", "required": true },
+            "artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "expected_dom_digest": { "type": "S01::ContentDigest", "required": true },
+            "expected_csp_digest": { "type": "S01::ContentDigest", "required": true },
+            "expected_claim_disclosure_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "pop_region_id": { "type": "string", "required": true },
+            "rendered_dom_digest": { "type": "S01::ContentDigest", "required": true },
+            "rendered_headers_digest": { "type": "S01::ContentDigest", "required": true },
+            "rendered_claim_disclosure_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "observed_contrast_violations": { "type": "uint32", "required": true },
+            "observed_lcp_ms": { "type": "uint32", "required": true },
+            "observed_cls_milli": { "type": "uint32", "required": true },
+            "rendered_at_utc_ms": { "type": "uint64", "required": true },
+            "edge_runtime_principal": { "type": "S01::PrincipalId", "required": true },
+            "edge_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "EdgeAttestationProbe": {
+          "kind": "struct",
+          "description": "Independent PoP verification probe attesting rendered edge equivalence against EdgeRenderEnvelope.",
+          "fields": {
+            "probe_id": { "type": "string", "required": true },
+            "pop_region_id": { "type": "string", "required": true },
+            "probe_nonce": { "type": "string", "required": true },
+            "expected_envelope_digest": { "type": "S01::ContentDigest", "required": true },
+            "probe_timestamp_utc_ms": { "type": "uint64", "required": true },
+            "probe_passed": { "type": "boolean", "required": true },
+            "drift_fields": { "type": "string[]", "required": true },
+            "probe_principal": { "type": "S01::PrincipalId", "required": true },
+            "probe_signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "ParityWitness": {
+          "kind": "struct",
+          "description": "Machine-verifiable witness attesting semantic equivalence between two compiled or rendered surfaces.",
+          "fields": {
+            "witness_id": { "type": "string", "required": true },
+            "surface_a_digest": { "type": "S01::ContentDigest", "required": true },
+            "surface_b_digest": { "type": "S01::ContentDigest", "required": true },
+            "claim_set_digest": { "type": "S01::ContentDigest", "required": true },
+            "policy_invariant_digest": { "type": "S01::ContentDigest", "required": true },
+            "semantic_equivalence_passed": { "type": "boolean", "required": true },
+            "drift_paths": { "type": "string[]", "required": true },
+            "witness_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ProofBundle": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-PROOF-ProofBundle@v1.0. Merkle-committed bundle of S01::ProofReceipt[], ParityWitnesses, and CounterexampleWitnesses.",
+          "extensible": true,
+          "fields": {
+            "bundle_id": { "type": "string", "required": true },
+            "target_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "merkle_root": { "type": "S01::ContentDigest", "required": true },
+            "receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "parity_witnesses": { "type": "ParityWitness[]", "required": true },
+            "counterexamples": { "type": "CounterexampleWitness[]", "required": true },
+            "bundle_passed": { "type": "boolean", "required": true },
+            "compiled_at_tx": { "type": "uint64", "required": true },
+            "compiler_principal": { "type": "S01::PrincipalId", "required": true },
+            "bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "compiler_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "VerifyEdgeRenderInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyEdgeRenderProbe.",
+          "fields": {
+            "envelope": { "type": "EdgeRenderEnvelope", "required": true },
+            "probe": { "type": "EdgeAttestationProbe", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EdgeVerificationResult": {
+          "kind": "struct",
+          "description": "Outcome of VerifyEdgeRenderProbe: on pass (passed == true), proof_receipt carries EDGE_RENDER (OC-PROOF-EDGE-RENDER) and anomaly_receipt is null; on drift (passed == false), proof_receipt carries COUNTEREXAMPLE_WITNESS (OC-PROOF-EDGE-COUNTEREXAMPLE) and anomaly_receipt carries EDGE_RENDER (OC-PROOF-EDGE-ANOMALY).",
+          "fields": {
+            "passed": { "type": "boolean", "required": true },
+            "pop_region_id": { "type": "string", "required": true },
+            "proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "anomaly_receipt": { "type": "S01::ProofReceipt | null", "required": true },
+            "counterexample": { "type": "CounterexampleWitness | null", "required": true }
+          }
+        },
+        "AssembleProofBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for AssembleProofBundle.",
+          "fields": {
+            "bundle_id": { "type": "string", "required": true },
+            "target_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "parity_witnesses": { "type": "ParityWitness[]", "required": true },
+            "counterexamples": { "type": "CounterexampleWitness[]", "required": true },
+            "required_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "compiler_principal": { "type": "S01::PrincipalId", "required": true },
+            "compiler_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "VerifyProofBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyProofBundle.",
+          "fields": {
+            "bundle": { "type": "ProofBundle", "required": true },
+            "expected_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "expected_lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "required_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ProofBundleVerificationResult": {
+          "kind": "struct",
+          "description": "Deterministic verification output from VerifyProofBundle.",
+          "fields": {
+            "valid": { "type": "boolean", "required": true },
+            "bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "merkle_root": { "type": "S01::ContentDigest", "required": true },
+            "verified_receipt_count": { "type": "uint32", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PROOF-EDGE-ATTESTED",
+          "name": "EdgeRenderAttested",
+          "payload_type": "EdgeVerificationResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an edge PoP probe confirms zero DOM, header, claim-disclosure, or contrast drift."
+        },
+        {
+          "event_id": "OC-EVT-PROOF-EDGE-ANOMALY",
+          "name": "EdgeRenderAnomalyDetected",
+          "payload_type": "EdgeVerificationResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an edge PoP probe detects drift and produces an OC-PROOF-EDGE-ANOMALY receipt."
+        },
+        {
+          "event_id": "OC-EVT-PROOF-BUNDLE-COMPILED",
+          "name": "ProofBundleCompiled",
+          "payload_type": "ProofBundle",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a complete ProofBundle is Merkle-committed and signed."
+        }
+      ],
+      "invariants": [
+        "INV-PROOF-001",
+        "INV-PROOF-006",
+        "INV-PROOF-007",
+        "INV-PROOF-008",
+        "INV-PROOF-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

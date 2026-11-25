@@ -1,0 +1,76 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S11",
+  "code": "OC-ADAPTER-SPI",
+  "name": "Pluggable Source Adapter SPI & Black-Box Conformance Harness",
+  "description": "Layer-1 zero-privilege 5-method DXPAdapterContract service provider interface and black-box ConformanceHarness enforcing read-only source safety, checkpoint determinism, bounded degradation, and zero vendor leakage prior to S14 registry admission.",
+  "layer": 1,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2",
+    "R2-F09",
+    "R4.1",
+    "R4.6",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "packages/@objectcore/adapter-spi"
+  ],
+  "dependencies": [
+    "S10"
+  ],
+  "exports": [
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRBundle",
+        "IRDigest",
+        "IRNodeId",
+        "IRFidelityTier",
+        "IRUnknownFieldBag",
+        "SourceProvenance",
+        "TimestampUTC",
+        "SemVer",
+        "BlobRef",
+        "LocaleTag"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRDomainKind",
+        "IRDeltaEvent",
+        "IRBehavioralTraceBundle"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-SPI-001",
+    "INV-SPI-002",
+    "INV-SPI-003",
+    "INV-SPI-004",
+    "INV-SPI-005"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-EXT-SPI-ADAPTER",
+      "kind": "plugin-port",
+      "stability": "stable",
+      "capability_required": "OC-CAP-SPI-REGISTER",
+      "description": "Pure SPI adapter port implemented symmetrically by equal-class Layer-3 source adapters and registered into S14 OC-REG-DXP-ADAPTER after passing ConformanceHarness."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "strict-spi-conformance",
+    "tcb_ring": "L1-core-ring"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-013",
+  "title": "S19 Web Components UI Micro-Adapter",
+  "description": "Implements framework-neutral Web Components rendering binding for HumanExperienceIR in adapters/@objectcore/ui-web-components with zero sibling adapter imports.",
+  "wave": 4,
+  "owner_subsystem": "S19",
+  "owned_paths": [
+    "adapters/@objectcore/ui-web-components"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W3-003",
+    "OC-WS-W4-001",
+    "OC-WS-W4-002",
+    "OC-WS-W4-003",
+    "OC-WS-W4-004"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W3-003",
+    "OC-WS-W4-001",
+    "OC-WS-W4-002",
+    "OC-WS-W4-003",
+    "OC-WS-W4-004"
+  ],
+  "contracts_produced": [
+    "OC-CTR-PLAT-004"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002",
+    "OC-CTR-SURF-001",
+    "OC-CTR-SURF-002",
+    "OC-CTR-SURF-003",
+    "OC-CTR-TCB-001"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-PLAT-004"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W2-003",
+  "title": "S03 Executable State Machines Implementation",
+  "description": "Implements hierarchical/orthogonal StatechartSpec static verifier and ProofCarryingGuard transition executor in packages/@objectcore/fsm-engine.",
+  "wave": 2,
+  "owner_subsystem": "S03",
+  "owned_paths": [
+    "packages/@objectcore/fsm-engine"
+  ],
+  "depends_on": [
+    "OC-WS-W0-003",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-003",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002"
+  ],
+  "contracts_produced": [
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-GRAPH-CONTRACTS",
+    "harness_path": "contracts/@objectcore/graph-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-FSM-001",
+      "OC-CTR-FSM-002"
+    ],
+    "conformance_mode": "deterministic-stub"
+  },
+  "gate_id": "OC-GATE-002"
+}

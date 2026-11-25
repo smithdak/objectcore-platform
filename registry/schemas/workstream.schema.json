@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://objectcore.ai/schemas/workstream.schema.json",
+  "title": "ObjectCore Parallel Workstream Manifest",
+  "description": "Schema for registry/workstreams/WS-*.json defining disjoint ownership seams, wave DAG dependencies, mock harnesses, and phase gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "workstream_id",
+    "title",
+    "description",
+    "wave",
+    "owner_subsystem",
+    "owned_paths",
+    "depends_on",
+    "mock_ready_after",
+    "integration_depends_on",
+    "contracts_produced",
+    "contracts_consumed",
+    "mock_harness",
+    "gate_id"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workstream_id": {
+      "type": "string",
+      "pattern": "^OC-WS-[A-Z0-9-]+$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10
+    },
+    "wave": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "owner_subsystem": {
+      "type": "string",
+      "pattern": "^S[0-9]{2}$"
+    },
+    "owned_paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:(?:packages|protocols|adapters|apps|contracts|tooling)/[a-zA-Z0-9@/*_.-]+|turbo\\.json|pnpm-workspace\\.yaml|package\\.json)$"
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-WS-[A-Z0-9-]+$"
+      }
+    },
+    "mock_ready_after": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-WS-[A-Z0-9-]+$"
+      }
+    },
+    "integration_depends_on": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-WS-[A-Z0-9-]+$"
+      }
+    },
+    "contracts_produced": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-CTR-[A-Z0-9-]+$"
+      }
+    },
+    "contracts_consumed": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-CTR-[A-Z0-9-]+$"
+      }
+    },
+    "mock_harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness_id", "harness_path", "provides_mocks_for", "conformance_mode"],
+      "properties": {
+        "harness_id": {
+          "type": "string",
+          "pattern": "^OC-HARNESS-[A-Z0-9-]+$"
+        },
+        "harness_path": {
+          "type": "string",
+          "pattern": "^(?:contracts|tooling)/@objectcore/[a-z0-9-]+(?:/[a-z0-9-]+)*$"
+        },
+        "provides_mocks_for": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^OC-CTR-[A-Z0-9-]+$"
+          }
+        },
+        "conformance_mode": {
+          "type": "string",
+          "enum": ["deterministic-stub", "property-based-fuzzer", "replay-snapshot", "e2e-harness"]
+        }
+      }
+    },
+    "gate_id": {
+      "type": "string",
+      "pattern": "^OC-GATE-[A-Z0-9-]+$"
+    }
+  }
+}

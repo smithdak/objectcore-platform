@@ -1,0 +1,217 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S07",
+  "code": "OC-AGENT-PROTOCOL",
+  "name": "Native Agent Protocols (OCAP, MCP, A2A) & Transport Ports",
+  "description": "Layer-3 capability-negotiated native agent protocol kernel and disjoint OCAP, MCP, and A2A wire adapters exposing deterministic proof-carrying Query, dry-run SimulateBranchAction, and atomic Act verbs over pinned S02 snapshots, S03 FSM transitions, S06 AgentSurfaceIR, and S14 OC-REG-PROTOCOL-TRANSPORT hot-swaps.",
+  "layer": 3,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.5",
+    "R1.3",
+    "R4.6"
+  ],
+  "spec_doc": "spec/07-native-agent-protocols.md",
+  "owned_target_packages": [
+    "protocols/@objectcore/agent-ocap",
+    "protocols/@objectcore/agent-mcp",
+    "protocols/@objectcore/agent-a2a"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S06",
+    "S14"
+  ],
+  "exports": [
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002",
+    "OC-REG-PROTOCOL-TRANSPORT"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "AttenuateCapabilityInput",
+        "AttenuateCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "HyperNodeInput",
+        "HyperEdgeInput",
+        "AppendAssertion",
+        "QueryAt"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "BranchStatus",
+        "SpeculativeBranch",
+        "SupersessionPair",
+        "AttributeOverrideDiff",
+        "LatticeShiftDiff",
+        "TemporalOverlapDiff",
+        "SemanticDelta",
+        "ConflictKind",
+        "ConflictItem",
+        "ConflictBundle",
+        "ForkBranch",
+        "DiffBranch",
+        "ResolveAndMerge"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstanceId",
+        "TransitionReceipt",
+        "TransitionSimulationResult",
+        "RequestTransitionInput",
+        "RequestTransition",
+        "SimulateTransition"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-002",
+      "symbols": [
+        "CanonicalAgentEntity",
+        "AgentAffordanceContract",
+        "AgentClaimBinding",
+        "AgentPolicyGuard",
+        "AgentSurfaceIR",
+        "CompileAgentSurface"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-003",
+      "symbols": [
+        "CrossSurfaceParityProof"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "ExtensionFamily",
+        "TcbRingTag",
+        "ExtensionStatus",
+        "CodecDescriptor",
+        "ExtensionManifest",
+        "ExtensionRegistrationReceipt",
+        "ResolveExtensionInput",
+        "ExtensionBindingRecord",
+        "ResolveActiveExtension"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-002",
+      "symbols": [
+        "HotSwapPhase",
+        "HotSwapState",
+        "GetHotSwapStateInput",
+        "GetHotSwapState"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-PROTO-001",
+    "INV-PROTO-002",
+    "INV-PROTO-003",
+    "INV-PROTO-004",
+    "INV-PROTO-005",
+    "INV-PROTO-006",
+    "INV-PROTO-007",
+    "INV-PROTO-008"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-REG-PROTOCOL-TRANSPORT",
+      "kind": "plugin-port",
+      "stability": "stable",
+      "capability_required": "OC-CAP-PROTO-TRANSPORT-REGISTER",
+      "description": "Registers OCAP, MCP, and A2A wire transport bindings mapped purely onto canonical OC-CTR-PROTO-001 and OC-CTR-PROTO-002 operations and coordinated across epochs via S14."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

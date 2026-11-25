@@ -1,0 +1,38 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W1-002",
+  "title": "S01 Capability Tokens Implementation",
+  "description": "Implements the capability-token lattice and M-of-N quorum verification slice across OC-CTR-TCB-001 (AttenuateCapability, VerifyCapability) and OC-CTR-TCB-002 (VerifyQuorumAttestation), plus PrincipalId and RevocationFrontier enforcement, in packages/@objectcore/capability-tokens.",
+  "wave": 1,
+  "owner_subsystem": "S01",
+  "owned_paths": [
+    "packages/@objectcore/capability-tokens"
+  ],
+  "depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W1-001"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W1-001"
+  ],
+  "contracts_produced": [
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-TCB-CONTRACTS",
+    "harness_path": "contracts/@objectcore/tcb-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-TCB-001",
+      "OC-CTR-TCB-002"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-001"
+}

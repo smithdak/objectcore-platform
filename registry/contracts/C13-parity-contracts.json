@@ -1,0 +1,407 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C13",
+  "owner_subsystem": "S13",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-PARITY-001",
+      "title": "3-Plane Verifiable MigrationParityCertificate & Proof Rule Adapter",
+      "owner_subsystem": "S13",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Layer-2 cryptographic migration parity prover generating TCB-signed MigrationParityCertificates over Cert_Routing (status/canonical/hreflang/Tarjan-SCC cycle-freedom), Cert_Semantic (bijective LiftTraceMap/DedupLedger accounting + S04 design/a11y and claim-evidence proofs), and Cert_Behavior (human + deterministic agent surface parity via S04 edge verification probes), with signed non-bypassable ParityWaivers.",
+      "operations": [
+        {
+          "name": "generateCertificate",
+          "description": "Evaluates Cert_Routing, Cert_Semantic, and Cert_Behavior over (ir_bundle_hash, baseline_hash, r1_branch_commit_hash) and issues a TCB-signed MigrationParityCertificate.",
+          "capability_required": "OC-CAP-PARITY-CERTIFY",
+          "input_type": "GenerateCertificateInput",
+          "output_type": "MigrationParityCertificate",
+          "errors": [
+            {
+              "code": "E_PARITY_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-PARITY-CERTIFY.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_HASH_BINDING_MISMATCH",
+              "description": "TraceMap or baseline digest does not match supplied ir_bundle_hash or r1_branch_commit_hash.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_ROUTING_CYCLE_DETECTED",
+              "description": "Tarjan SCC check detected one or more redirect cycles in Cert_Routing.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_ACCOUNTING_INCOMPLETE",
+              "description": "S12::verifyTraceCompleteness reported unaccounted IR or hypergraph nodes.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_WAIVER_INVALID_OR_EXPIRED",
+              "description": "A supplied ParityWaiver failed S01 signature verification, discrepancy binding, or temporal freshness.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_CRITICAL_WAIVER_FORBIDDEN",
+              "description": "Policy forbids waiving CRITICAL discrepancies.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_SELF_ATTESTATION_FORBIDDEN",
+              "description": "verifier_principal.id equals proposer_principal_id, violating AXIOM-TCB-07.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability succeeds for OC-CAP-PARITY-CERTIFY under fresh revocation_frontier and explicit (now_tx, now_utc_ms)",
+            "verifier_principal.id does not equal proposer_principal_id",
+            "ir_bundle, baseline_bundle, and trace_map belong to target r1_branch_id and r1_branch_commit_hash"
+          ],
+          "postconditions": [
+            "Certifies Cert_Routing, Cert_Semantic, and Cert_Behavior deterministically",
+            "verdict equals PASS iff discrepancies across all 3 planes are empty and unresolved quarantines equal zero",
+            "verdict equals PASS_WITH_WAIVERS iff every discrepancy carries a valid non-expired ParityWaiver within max_waivable_severity",
+            "verdict equals FAIL attaches CounterexampleWitness digests via S01::ProofKind"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "verifyCertificateSignature",
+          "description": "Purely verifies MigrationParityCertificate cryptographic digest, S01 signature, Merkle ProofReceipt, triple hash binding, waivers, and TTL freshness for cutover admission.",
+          "capability_required": "OC-CAP-PARITY-VERIFY",
+          "input_type": "VerifyCertificateInput",
+          "output_type": "CertificateVerificationVerdict",
+          "errors": [
+            {
+              "code": "E_PARITY_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PARITY-VERIFY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_DIGEST_MISMATCH",
+              "description": "Recomputed canonical cert_digest differs from certificate.cert_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_SIGNATURE_INVALID",
+              "description": "Verifier signature failed S01::VerifySignature.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_PROOF_RECEIPT_INVALID",
+              "description": "Attached parity_proof_receipt failed S01::VerifyProofReceipt.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_CERTIFICATE_EXPIRED",
+              "description": "Certificate dual-clock validity window expired at evaluation time.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_BRANCH_COMMIT_MISMATCH",
+              "description": "Certificate r1_branch_commit_hash does not match expected_r1_branch_commit_hash.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_WAIVER_INVALID_OR_EXPIRED",
+              "description": "One or more attached ParityWaivers failed verification or expired.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "root_key_set, revocation_frontier, committed_merkle_roots, and trusted_verifiers are fresh"
+          ],
+          "postconditions": [
+            "valid_for_cutover equals true iff signature, proof receipt, triple hash binding, waivers, freshness, and verdict in {PASS, PASS_WITH_WAIVERS} all hold"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "evaluateParityRulePlugin",
+          "description": "Implements S04 OC-REG-PROOF-RULE plugin entrypoint evaluating OC-PROOF-MIGRATION-PARITY obligations without upward L3 imports.",
+          "capability_required": "OC-CAP-PARITY-CERTIFY",
+          "input_type": "ParityRulePluginInput",
+          "output_type": "ParityRulePluginOutput",
+          "errors": [
+            {
+              "code": "E_PARITY_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PARITY-CERTIFY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PARITY_HASH_BINDING_MISMATCH",
+              "description": "Supplied artifact digest mismatches certificate r1_branch_commit_hash.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "certificate is bound to expected_branch_commit_hash"
+          ],
+          "postconditions": [
+            "Returns deterministic OC-PROOF-MIGRATION-PARITY rule outcome and counterexample digests"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ParityVerdict": {
+          "kind": "enum",
+          "description": "Final parity certification verdict gating cutover admission.",
+          "variants": ["PASS", "PASS_WITH_WAIVERS", "FAIL"]
+        },
+        "DiscrepancySeverity": {
+          "kind": "enum",
+          "description": "Ordered discrepancy severity tier.",
+          "variants": ["INFO", "WARNING", "HIGH", "CRITICAL"]
+        },
+        "ParityPlane": {
+          "kind": "enum",
+          "description": "The three independent migration parity verification planes.",
+          "variants": ["ROUTING", "SEMANTIC", "BEHAVIOR"]
+        },
+        "ParityThresholdPolicy": {
+          "kind": "struct",
+          "description": "Threshold and waiver admission policy for parity certification.",
+          "fields": {
+            "max_redirect_hops": { "type": "uint8", "required": true },
+            "min_dom_structural_score": { "type": "float64", "required": true },
+            "max_perceptual_diff_ratio": { "type": "float64", "required": true },
+            "min_search_topk_overlap": { "type": "float64", "required": true },
+            "require_agent_surface_parity": { "type": "boolean", "required": true },
+            "forbid_critical_waivers": { "type": "boolean", "required": true },
+            "max_waivable_severity": { "type": "DiscrepancySeverity", "required": true },
+            "max_certificate_ttl_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "ParityDiscrepancy": {
+          "kind": "struct",
+          "description": "Content-addressed parity discrepancy detected across routing, semantic, or behavioral planes.",
+          "fields": {
+            "discrepancy_digest": { "type": "S01::ContentDigest", "required": true },
+            "plane": { "type": "ParityPlane", "required": true },
+            "severity": { "type": "DiscrepancySeverity", "required": true },
+            "route_or_entity_ref": { "type": "string", "required": true },
+            "expected_summary": { "type": "string", "required": true },
+            "actual_summary": { "type": "string", "required": true }
+          }
+        },
+        "ParityWaiver": {
+          "kind": "struct",
+          "description": "Time-bounded, S01-signed human approval waiver bound to an exact discrepancy_digest.",
+          "fields": {
+            "waiver_id": { "type": "string", "required": true },
+            "discrepancy_digest": { "type": "S01::ContentDigest", "required": true },
+            "justification": { "type": "string", "required": true },
+            "signer": { "type": "S01::PrincipalId", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "issued_at_utc_ms": { "type": "uint64", "required": true },
+            "expires_at_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "RoutingParityProof": {
+          "kind": "struct",
+          "description": "Cert_Routing proof covering route/corpus coverage, HTTP status equivalence, canonical/hreflang symmetry, and Tarjan-SCC redirect cycle-freedom.",
+          "fields": {
+            "total_routes_checked": { "type": "uint32", "required": true },
+            "ir_route_coverage_pct": { "type": "float64", "required": true },
+            "corpus_coverage_pct": { "type": "float64", "required": true },
+            "status_equivalence_passed": { "type": "boolean", "required": true },
+            "canonical_hreflang_symmetric": { "type": "boolean", "required": true },
+            "redirect_cycles_detected": { "type": "uint32", "required": true },
+            "unwaived_404_5xx_count": { "type": "uint32", "required": true },
+            "discrepancies": { "type": "ParityDiscrepancy[]", "required": true },
+            "proof_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "SemanticParityProof": {
+          "kind": "struct",
+          "description": "Cert_Semantic proof verifying bijective LiftTraceMap/DedupLedger accounting, zero broken internal links, and S04 design/a11y + claim-evidence receipts.",
+          "fields": {
+            "ir_entities_expected": { "type": "uint32", "required": true },
+            "ir_entities_accounted": { "type": "uint32", "required": true },
+            "injective_reverse_verified": { "type": "boolean", "required": true },
+            "broken_internal_links_count": { "type": "uint32", "required": true },
+            "s04_design_a11y_receipt_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "s04_claim_evidence_receipt_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "discrepancies": { "type": "ParityDiscrepancy[]", "required": true },
+            "proof_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "BehavioralParityProof": {
+          "kind": "struct",
+          "description": "Cert_Behavior proof verifying human DOM/perceptual/form/search parity and deterministic agent surface parity via S04 edge verification probes.",
+          "fields": {
+            "matrix_cells_evaluated": { "type": "uint32", "required": true },
+            "dom_structural_score_min": { "type": "float64", "required": true },
+            "perceptual_diff_ratio_max": { "type": "float64", "required": true },
+            "form_sink_parity_passed": { "type": "boolean", "required": true },
+            "search_topk_overlap_min": { "type": "float64", "required": true },
+            "agent_surface_parity_passed": { "type": "boolean", "required": true },
+            "s04_edge_render_receipt_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "discrepancies": { "type": "ParityDiscrepancy[]", "required": true },
+            "proof_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "MigrationParityCertificate": {
+          "kind": "struct",
+          "description": "TCB-signed end-to-end parity certificate binding (ir_bundle_hash, baseline_hash, r1_branch_commit_hash) across Cert_Routing, Cert_Semantic, and Cert_Behavior.",
+          "extensible": true,
+          "fields": {
+            "cert_id": { "type": "string", "required": true },
+            "ir_bundle_hash": { "type": "S01::ContentDigest", "required": true },
+            "baseline_hash": { "type": "S10::IRDigest", "required": true },
+            "r1_branch_id": { "type": "S02::BranchId", "required": true },
+            "r1_branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true },
+            "cert_routing": { "type": "RoutingParityProof", "required": true },
+            "cert_semantic": { "type": "SemanticParityProof", "required": true },
+            "cert_behavior": { "type": "BehavioralParityProof", "required": true },
+            "signed_waivers": { "type": "ParityWaiver[]", "required": true },
+            "verdict": { "type": "ParityVerdict", "required": true },
+            "counterexample_witness_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "valid_until_tx": { "type": "uint64", "required": true },
+            "issued_at_utc_ms": { "type": "uint64", "required": true },
+            "expires_at_utc_ms": { "type": "uint64", "required": true },
+            "parity_proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "cert_digest": { "type": "S01::ContentDigest", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "TrafficCorpusProbeSet": {
+          "kind": "struct",
+          "description": "Historical traffic-log URL corpus and expected dispositions verified in Cert_Routing.",
+          "fields": {
+            "corpus_id": { "type": "string", "required": true },
+            "urls": { "type": "string[]", "required": true },
+            "expected_statuses": { "type": "Map<string, uint16>", "required": true }
+          }
+        },
+        "GenerateCertificateInput": {
+          "kind": "struct",
+          "description": "Input payload for generateCertificate.",
+          "fields": {
+            "ir_bundle": { "type": "S10::IRBundle", "required": true },
+            "baseline_bundle": { "type": "S10::IRBehavioralTraceBundle", "required": true },
+            "traffic_corpus": { "type": "TrafficCorpusProbeSet", "required": true },
+            "trace_map": { "type": "S12::LiftTraceMap", "required": true },
+            "dedup_ledger": { "type": "S12::DedupLedger", "required": true },
+            "quarantined_effects": { "type": "S12::QuarantinedEffect[]", "required": true },
+            "r1_branch_id": { "type": "S02::BranchId", "required": true },
+            "r1_branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "policy": { "type": "ParityThresholdPolicy", "required": true },
+            "candidate_waivers": { "type": "ParityWaiver[]", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "VerifyCertificateInput": {
+          "kind": "struct",
+          "description": "Input payload for verifyCertificateSignature.",
+          "fields": {
+            "certificate": { "type": "MigrationParityCertificate", "required": true },
+            "expected_ir_bundle_hash": { "type": "S01::ContentDigest", "required": true },
+            "expected_baseline_hash": { "type": "S10::IRDigest", "required": true },
+            "expected_r1_branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "committed_merkle_roots": { "type": "S01::ContentDigest[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "CertificateVerificationVerdict": {
+          "kind": "struct",
+          "description": "Verification output determining cutover admission eligibility.",
+          "fields": {
+            "valid_signature": { "type": "boolean", "required": true },
+            "valid_proof_receipt": { "type": "boolean", "required": true },
+            "binding_matched": { "type": "boolean", "required": true },
+            "waivers_valid": { "type": "boolean", "required": true },
+            "expired": { "type": "boolean", "required": true },
+            "verdict": { "type": "ParityVerdict", "required": true },
+            "valid_for_cutover": { "type": "boolean", "required": true },
+            "rejection_codes": { "type": "string[]", "required": true }
+          }
+        },
+        "ParityRulePluginInput": {
+          "kind": "struct",
+          "description": "S04 OC-REG-PROOF-RULE invocation payload for OC-PROOF-MIGRATION-PARITY.",
+          "fields": {
+            "certificate": { "type": "MigrationParityCertificate", "required": true },
+            "expected_branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ParityRulePluginOutput": {
+          "kind": "struct",
+          "description": "S04 OC-REG-PROOF-RULE verdict emitted by evaluateParityRulePlugin.",
+          "fields": {
+            "predicate_id": { "type": "string", "required": true, "default": "OC-PROOF-MIGRATION-PARITY" },
+            "passed": { "type": "boolean", "required": true },
+            "verdict": { "type": "ParityVerdict", "required": true },
+            "counterexample_witness_digests": { "type": "S01::ContentDigest[]", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PARITY-CERT-ISSUED",
+          "name": "MigrationParityCertificateIssued",
+          "payload_type": "MigrationParityCertificate",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a MigrationParityCertificate is issued with PASS or PASS_WITH_WAIVERS."
+        },
+        {
+          "event_id": "OC-EVT-PARITY-CERT-FAILED",
+          "name": "MigrationParityCertificateFailed",
+          "payload_type": "MigrationParityCertificate",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when parity certification fails with CounterexampleWitnesses."
+        },
+        {
+          "event_id": "OC-EVT-PARITY-WAIVER-APPLIED",
+          "name": "MigrationParityWaiverApplied",
+          "payload_type": "ParityWaiver",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a human-signed ParityWaiver covers a non-critical discrepancy."
+        }
+      ],
+      "invariants": [
+        "INV-PARITY-001",
+        "INV-PARITY-002",
+        "INV-PARITY-003",
+        "INV-PARITY-004",
+        "INV-PARITY-005",
+        "INV-PARITY-006",
+        "INV-PARITY-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

@@ -1,0 +1,393 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C24",
+  "owner_subsystem": "S24",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-EXP-001",
+      "title": "Dual-Surface Growth, BRLC Causal Experiments & Evidence-Bound Claims",
+      "owner_subsystem": "S24",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Governs autonomous experience publishing and growth experimentation on objectcore.ai via ExperiencePublishFSM (OC-FSM-EXPERIENCE), single-source S06 dual-surface compilation, S05 lexicographic symbolic dominance over BRLC causal experiments, mandatory S04 ClaimNode/EvidenceHyperEdge grounding, and S21 OutcomeTelemetryEvent feedback.",
+      "operations": [
+        {
+          "name": "LaunchBRLCExperiment",
+          "description": "Forks an isolated S02::SpeculativeBranch scoped to a 4D BRLC LatticeCoord, evaluates S05::EvaluateSymbolicGate before S05::ComputeCausalDecision, and advances ExperiencePublishFSM via EXP-T01.",
+          "capability_required": "OC-CAP-EXP-EXPERIMENT",
+          "input_type": "LaunchBRLCExperimentInput",
+          "output_type": "BRLCExperimentSession",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-EXPERIMENT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_SYMBOLIC_VETO",
+              "description": "Candidate variant violated WCAG 2.2, brand, legal, or citation symbolic invariants (EXP-T04).",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_INVALID_TRANSITION",
+              "description": "ExperiencePublishFSM EXP-T01 transition failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability verifies OC-CAP-EXP-EXPERIMENT over experiment lattice_coord",
+            "S05::EvaluateSymbolicGate runs strictly prior to S05::ComputeCausalDecision"
+          ],
+          "postconditions": [
+            "Creates isolated S02::SpeculativeBranch and transitions OC-FSM-EXPERIENCE to BRLC_BRANCH_EVAL"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "CompileDualSurfaceExperience",
+          "description": "Atomically compiles HumanExperienceIR, AgentSurfaceIR, CrossSurfaceParityProof, and S04::ProofBundle via S06::CompileAndProveDualSurface, advancing EXP-T03.",
+          "capability_required": "OC-CAP-EXP-COMPILE",
+          "input_type": "CompileExpDualSurfaceInput",
+          "output_type": "S06::DualSurfaceCompilationBundle",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-COMPILE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_SURFACE_PARITY_FAILED",
+              "description": "Claim, affordance, or policy bijection failed CrossSurfaceParityProof.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "ExperiencePublishFSM instance is in BRLC_BRANCH_EVAL",
+            "S06::CompileAndProveDualSurface proves 3-way claim/affordance/policy bijection"
+          ],
+          "postconditions": [
+            "Returns DualSurfaceCompilationBundle and transitions OC-FSM-EXPERIENCE to DUAL_SURFACE_COMPILED"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyExperienceClaimGrounding",
+          "description": "Verifies every ClaimNode carries a non-expired, lattice-valid, uncontradicted EvidenceHyperEdge (ClaimEvidence) via S04::VerifyClaimClosure plus DESIGN_A11Y and EDGE_RENDER receipts, driving EXP-T05 (or EXP-T06 retry).",
+          "capability_required": "OC-CAP-EXP-VERIFY",
+          "input_type": "VerifyExpClaimsInput",
+          "output_type": "S04::ClaimClosureProofResult",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-VERIFY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_UNCITED_OR_EXPIRED_CLAIM",
+              "description": "One or more ClaimNodes lack valid EvidenceHyperEdge links or exceeded valid_until_utc_ms.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_LATTICE_CLAIM_MISMATCH",
+              "description": "EvidenceRecord lattice_coord does not generalize target publish coordinate.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_EDGE_DRIFT_DETECTED",
+              "description": "S04::VerifyEdgeRenderProbe detected rendered edge divergence.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "S04::VerifyClaimClosure clamps receipt.valid_until_utc_ms <= floor(min_evidence_valid_until_ns / 1_000_000)",
+            "Zero active NegatesEdge contradictions exist over target lattice_coord"
+          ],
+          "postconditions": [
+            "Advances OC-FSM-EXPERIENCE to CLAIM_AND_EDGE_VERIFIED via EXP-T05 or returns CounterexampleWitness via EXP-T06"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "PublishDualSurfaceExperience",
+          "description": "Checks S21::EvaluateAutonomyBudget and S05::EvaluateAutonomyPolicy, gates S03 PublishingFSM (PB-T04/PB-T09) and ExperiencePublishFSM (EXP-T07/EXP-T08) on valid CLAIM_EVIDENCE + PARITY_CERT receipts, and commits via S07::ExecuteAct.",
+          "capability_required": "OC-CAP-EXP-PUBLISH",
+          "input_type": "PublishExperienceInput",
+          "output_type": "ExperiencePublishReceipt",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-PUBLISH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_BUDGET_EXCEEDED",
+              "description": "Experiment traffic shift or autonomy ceiling exceeded AutonomyBudget without HMC sign-off.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_PUBLISH_GUARD_FAILED",
+              "description": "Missing or expired CLAIM_EVIDENCE, DESIGN_A11Y, EDGE_RENDER, or PARITY_CERT guard proof.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "ExperiencePublishFSM instance is in CLAIM_AND_EDGE_VERIFIED or CANARY_EXPERIMENT",
+            "All attached ClaimClosureProofResult receipts are valid at eval_time_ns"
+          ],
+          "postconditions": [
+            "Commits dual-surface publication via S07::ExecuteAct or emits S21::ApprovalRequest on HMC escalation"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RollbackExperienceRelease",
+          "description": "Executes sub-second revert via EXP-T09 or automatic EXP-T10 on evidence expiry (S03 LifecycleFSM LC-T05), restoring the last verified projection.",
+          "capability_required": "OC-CAP-EXP-ROLLBACK",
+          "input_type": "RollbackExperienceInput",
+          "output_type": "S03::TransitionReceipt",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-ROLLBACK capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_EXP_INVALID_TRANSITION",
+              "description": "ExperiencePublishFSM is not in CANARY_EXPERIMENT or PUBLISHED_EXPERIENCE.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "ROLLBACK_TRIGGER or COUNTEREXAMPLE_WITNESS ProofReceipt verifies via S01"
+          ],
+          "postconditions": [
+            "Transitions OC-FSM-EXPERIENCE to ROLLED_BACK and preserves audit chain"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "RecordExperienceMemoryAndTelemetry",
+          "description": "Archives PII-free experiment uplift and claim outcomes into S08::WriteMemoryEntry and emits S21::OutcomeTelemetryEvent via S21::EmitOutcomeTelemetry.",
+          "capability_required": "OC-CAP-EXP-TELEMETRY",
+          "input_type": "RecordExpTelemetryInput",
+          "output_type": "S21::OutcomeTelemetryEvent",
+          "errors": [
+            {
+              "code": "E_EXP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-EXP-TELEMETRY capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S08::WriteMemoryEntry receives PII-free S05::ContextVector and provenance tx_commit"
+          ],
+          "postconditions": [
+            "Emits signed S21::OutcomeTelemetryEvent for decoupled S26 observation"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ExperiencePublishState": {
+          "kind": "enum",
+          "description": "Eight states of ExperiencePublishFSM (OC-FSM-EXPERIENCE) verified by S03.",
+          "variants": [
+            "EXPERIMENT_DRAFT",
+            "BRLC_BRANCH_EVAL",
+            "DUAL_SURFACE_COMPILED",
+            "CLAIM_AND_EDGE_VERIFIED",
+            "CANARY_EXPERIMENT",
+            "PUBLISHED_EXPERIENCE",
+            "ROLLED_BACK",
+            "ARCHIVED_EXPERIENCE"
+          ]
+        },
+        "ClaimEvidenceBinding": {
+          "kind": "struct",
+          "description": "Links an S04::ClaimNode to its S04::EvidenceHyperEdge (evidence_ref grounding) and S04::EvidenceRecord digests.",
+          "fields": {
+            "claim": { "type": "S04::ClaimNode", "required": true },
+            "evidence_edge": { "type": "S04::EvidenceHyperEdge", "required": true },
+            "evidence_records": { "type": "S04::EvidenceRecord[]", "required": true },
+            "disclosure_node": { "type": "S06::ClaimDisclosureNode", "required": true },
+            "agent_claim_binding": { "type": "S06::AgentClaimBinding", "required": true }
+          }
+        },
+        "BRLCExperimentSpec": {
+          "kind": "struct",
+          "description": "Causal BRLC experiment specification bounded by symbolic veto invariants.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "causal_model": { "type": "S05::StructuralCausalModel", "required": true },
+            "symbolic_invariants": { "type": "S05::SymbolicVetoInvariant[]", "required": true },
+            "traffic_allocation_bps": { "type": "uint16", "required": true },
+            "seed_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "BRLCExperimentSession": {
+          "kind": "struct",
+          "description": "Active speculative BRLC experiment session bound to ExperiencePublishFSM.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "state": { "type": "ExperiencePublishState", "required": true },
+            "symbolic_gate_result": { "type": "S05::SymbolicGateResult", "required": true },
+            "causal_directive": { "type": "S05::RankedDecisionDirective", "required": true }
+          }
+        },
+        "LaunchBRLCExperimentInput": {
+          "kind": "struct",
+          "description": "Input payload for LaunchBRLCExperiment.",
+          "fields": {
+            "spec": { "type": "BRLCExperimentSpec", "required": true },
+            "symbolic_gate_input": { "type": "S05::SymbolicGateInput", "required": true },
+            "causal_decision_input": { "type": "S05::ComputeCausalDecisionInput", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "CompileExpDualSurfaceInput": {
+          "kind": "struct",
+          "description": "Input payload for CompileDualSurfaceExperience.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "compile_input": { "type": "S06::CompileDualSurfaceInput", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "VerifyExpClaimsInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyExperienceClaimGrounding.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "claim_bindings": { "type": "ClaimEvidenceBinding[]", "required": true },
+            "verify_claim_input": { "type": "S04::VerifyClaimClosureInput", "required": true },
+            "artifact_ir": { "type": "S04::VerifiableArtifactIR", "required": true },
+            "edge_envelope": { "type": "S04::EdgeRenderEnvelope", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "PublishExperienceInput": {
+          "kind": "struct",
+          "description": "Input payload for PublishDualSurfaceExperience.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "bundle": { "type": "S06::DualSurfaceCompilationBundle", "required": true },
+            "claim_result": { "type": "S04::ClaimClosureProofResult", "required": true },
+            "budget_eval_input": { "type": "S21::BudgetEvaluationInput", "required": true },
+            "autonomy_eval_input": { "type": "S05::EvaluateAutonomyInput", "required": true },
+            "act_request": { "type": "S07::ActVerbRequest", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ExperiencePublishReceipt": {
+          "kind": "struct",
+          "description": "Attested result of PublishDualSurfaceExperience.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "final_state": { "type": "ExperiencePublishState", "required": true },
+            "budget_verdict": { "type": "S21::BudgetEvaluationResult", "required": true },
+            "autonomy_decision": { "type": "S05::AutonomyGovernanceDecision", "required": true },
+            "act_response": { "type": "S07::ActVerbResponse | null", "required": true },
+            "approval_request": { "type": "S21::ApprovalRequest | null", "required": true }
+          }
+        },
+        "RollbackExperienceInput": {
+          "kind": "struct",
+          "description": "Input payload for RollbackExperienceRelease.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "rollback_proof": { "type": "S01::ProofReceipt", "required": true },
+            "transition_input": { "type": "S03::RequestTransitionInput", "required": true }
+          }
+        },
+        "RecordExpTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for RecordExperienceMemoryAndTelemetry.",
+          "fields": {
+            "experiment_id": { "type": "string", "required": true },
+            "memory_write": { "type": "S08::WriteMemoryEntryRequest", "required": true },
+            "telemetry_input": { "type": "S21::EmitOutcomeTelemetryInput", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-EXP-EXPERIMENT-LAUNCHED",
+          "name": "BRLCExperimentLaunched",
+          "payload_type": "BRLCExperimentSession",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when LaunchBRLCExperiment forks an isolated BRLC branch."
+        },
+        {
+          "event_id": "OC-EVT-EXP-DUAL-SURFACE-COMPILED",
+          "name": "ExperienceDualSurfaceCompiled",
+          "payload_type": "S06::DualSurfaceCompilationBundle",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when S06::CompileAndProveDualSurface proves human/agent parity."
+        },
+        {
+          "event_id": "OC-EVT-EXP-CLAIMS-VERIFIED",
+          "name": "ExperienceClaimsVerified",
+          "payload_type": "S04::ClaimClosureProofResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when every ClaimNode passes EvidenceHyperEdge grounding and edge checks."
+        },
+        {
+          "event_id": "OC-EVT-EXP-PUBLISHED",
+          "name": "ExperiencePublished",
+          "payload_type": "ExperiencePublishReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ExperiencePublishFSM commits a verified dual-surface release."
+        },
+        {
+          "event_id": "OC-EVT-EXP-ROLLED-BACK",
+          "name": "ExperienceRolledBack",
+          "payload_type": "S03::TransitionReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ExperiencePublishFSM reverts due to drift or expired claim evidence."
+        },
+        {
+          "event_id": "OC-EVT-EXP-TELEMETRY-EMITTED",
+          "name": "ExperienceTelemetryEmitted",
+          "payload_type": "S21::OutcomeTelemetryEvent",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when experience/growth publishes bounded S08 memory and S21::OutcomeTelemetryEvent."
+        }
+      ],
+      "invariants": [
+        "INV-EXP-001",
+        "INV-EXP-002",
+        "INV-EXP-003",
+        "INV-EXP-004",
+        "INV-EXP-005",
+        "INV-EXP-006",
+        "INV-EXP-007",
+        "INV-EXP-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

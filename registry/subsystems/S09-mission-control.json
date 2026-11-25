@@ -1,0 +1,260 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S09",
+  "code": "OC-MISSION-CONTROL",
+  "name": "Human Mission Control Surface, Blast-Radius Inspector & Circuit Breaker",
+  "description": "Layer-4 Human Mission Control surface providing transitive BlastRadiusGraphDiff inspection, dual-surface preview, proof-carrying ApprovalDossier assembly aligned with S03 SignOffFSM (including expires_at_ns), M-of-N quorum sign-off ceremonies, A0-A4 autonomy dial calibration, and human-root-gated GlobalCircuitBreaker controls.",
+  "layer": 4,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.5",
+    "R3.3",
+    "R4.1"
+  ],
+  "spec_doc": "spec/09-human-mission-control.md",
+  "owned_target_packages": [
+    "apps/@objectcore/mission-control"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S06",
+    "S08",
+    "S21"
+  ],
+  "exports": [
+    "OC-CTR-CTRL-001",
+    "OC-CTR-CTRL-002",
+    "OC-CTR-CTRL-003"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "BranchStatus",
+        "SpeculativeBranch",
+        "SupersessionPair",
+        "AttributeOverrideDiff",
+        "LatticeShiftDiff",
+        "TemporalOverlapDiff",
+        "SemanticDelta",
+        "ConflictKind",
+        "ConflictItem",
+        "ConflictBundle",
+        "ResolutionAttestation",
+        "MergeResult",
+        "DiffBranch",
+        "ResolveAndMerge"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstanceId",
+        "FSMInstanceState",
+        "TransitionReceipt",
+        "RequestTransitionInput",
+        "InstantiateMachineRequest",
+        "InstantiateMachine",
+        "RequestTransition",
+        "GetInstanceState",
+        "VerifyTransitionChain"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "ConformanceLevel",
+        "DesignTokenBinding",
+        "ComputedStyleNode",
+        "FocusGraphEdge",
+        "SemanticLandmarkNode",
+        "ViewportConstraint",
+        "VerifiableArtifactIR",
+        "CounterexampleWitness"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ParityWitness",
+        "ProofBundle",
+        "VerifyProofBundleInput",
+        "ProofBundleVerificationResult",
+        "VerifyProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-003",
+      "symbols": [
+        "AutonomyPolicyEnvelope",
+        "AutonomyStateSnapshot",
+        "AutonomyGovernanceDecision",
+        "EvaluateAutonomyInput",
+        "EvaluateAutonomyPolicy",
+        "RecoverAutonomyInput",
+        "RecoverAutonomyThrottle"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-001",
+      "symbols": [
+        "ExperienceComponentNode",
+        "HumanAffordanceSpec",
+        "ClaimDisclosureNode",
+        "HumanExperienceIR"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-002",
+      "symbols": [
+        "CanonicalAgentEntity",
+        "AgentAffordanceContract",
+        "AgentClaimBinding",
+        "AgentPolicyGuard",
+        "AgentSurfaceIR"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-003",
+      "symbols": [
+        "CrossSurfaceParityProof"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-001",
+      "symbols": [
+        "MemoryClass",
+        "MemoryEntryStatus"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-002",
+      "symbols": [
+        "MemoryId",
+        "MemoryEnvelopeRef",
+        "RetrieveMemoriesRequest",
+        "RetrievedMemoryEntry",
+        "MemoryRetrievalResult",
+        "RetrieveMemories"
+      ]
+    },
+    {
+      "from_subsystem": "S21",
+      "contract_id": "OC-CTR-GOV-001",
+      "symbols": [
+        "AutonomyBudget",
+        "ApprovalRequest",
+        "PrincipalRole"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-CTRL-001",
+    "INV-CTRL-002",
+    "INV-CTRL-003",
+    "INV-CTRL-004",
+    "INV-CTRL-005",
+    "INV-CTRL-006",
+    "INV-CTRL-007",
+    "INV-CTRL-008"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "blue-green-edge",
+    "compatibility_policy": "bounded-canary-promote",
+    "tcb_ring": "L4-company-ring"
+  }
+}

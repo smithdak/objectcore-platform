@@ -1,0 +1,1052 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C02",
+  "owner_subsystem": "S02",
+  "spec_doc": "spec/02-bitemporal-hypergraph-lattice.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-GRAPH-001",
+      "title": "Bi-Temporal Hypergraph Query & Append-Only Mutation",
+      "owner_subsystem": "S02",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Append-only bi-temporal (tx_time, valid_time) n-ary hypergraph storage and bit-deterministic time-travel query contract with Allen-interval slice splitting and role cardinality enforcement.",
+      "operations": [
+        {
+          "name": "AppendAssertion",
+          "description": "Appends immutable HyperNode and HyperEdge assertions at a monotonically increasing tx_seq without mutating historical assertion bytes.",
+          "capability_required": "OC-CAP-GRAPH-WRITE",
+          "input_type": "AppendAssertionRequest",
+          "output_type": "AppendAssertionReceipt",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-GRAPH-WRITE and target lattice_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_TEMPORAL_OVERLAP",
+              "description": "Active valid_window overlaps existing open assertion under STRICT_REJECT policy.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ROLE_INTEGRITY_VIOLATION",
+              "description": "HyperEdge participants violate RoleVocabulary cardinality bounds or reference non-open HyperNodes.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_OUT_OF_BRANCH_SCOPE",
+              "description": "Assertion valid_window or lattice_coord falls outside SpeculativeBranch bounds.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_OVERRIDE_CYCLE",
+              "description": "Appended OverrideEdge introduces a cycle in override precedence.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_IMMUTABILITY_VIOLATION",
+              "description": "Attempted destructive overwrite or mutation of existing assertion bytes.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_ISOLATION_BREACH",
+              "description": "Assertion references foreign uncommitted branch assertions or attempts cross-branch CoW isolation bypass.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-WRITE, lattice_coord, eval_time) verifies",
+            "valid_window.valid_from_ns < valid_window.valid_to_ns (or valid_to_ns is null)",
+            "Every HyperEdge participant satisfies RoleVocabulary bounds and resolves to open HyperNode(s)"
+          ],
+          "postconditions": [
+            "Monotonic tx_seq allocated with zero modification to existing assertion bytes",
+            "Under REPLACE_SLICE, all intersecting open slices close at tx_new (after verifying no open HyperEdge pins closed slices) and emit disjoint left/replacement/right Allen segments",
+            "Returns immutable TxCommitHash and committed assertion_id list"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "SupersedeAssertion",
+          "description": "Records an append-only supersession ledger entry closing an open assertion at tx_new with an optional replacement assertion.",
+          "capability_required": "OC-CAP-GRAPH-WRITE",
+          "input_type": "SupersedeAssertionRequest",
+          "output_type": "AppendAssertionReceipt",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-GRAPH-WRITE.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ASSERTION_NOT_FOUND",
+              "description": "Target assertion_id does not exist on branch_id.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ALREADY_SUPERSEDED",
+              "description": "Target assertion_id already has a closed tx_to window.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ROLE_INTEGRITY_VIOLATION",
+              "description": "Closing target assertion leaves an active HyperEdge with a dangling participant.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-WRITE, target_coord, eval_time) verifies",
+            "Target assertion_id is currently open (tx_to is null) on branch_id"
+          ],
+          "postconditions": [
+            "Target assertion tx_to closed at tx_new; optional replacement links via supersedes_assertion",
+            "Historical queries at tx_time < tx_new remain bit-identical"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "QueryAt",
+          "description": "Executes a pure, bit-deterministic bi-temporal query at (branch_id, tx_time, valid_time_ns, lattice_coord) returning canonically sorted assertions and result_digest.",
+          "capability_required": "OC-CAP-GRAPH-READ",
+          "input_type": "QueryAtRequest",
+          "output_type": "QueryResult",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-GRAPH-READ.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "Requested branch_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_INVALID_TEMPORAL_COORD",
+              "description": "Requested tx_time or valid_time_ns is invalid for branch history.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_NONDETERMINISTIC_QUERY",
+              "description": "Query canonical sorting or digest verification detected non-determinism.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-READ, lattice_coord, eval_time) verifies",
+            "tx_time resolves to a committed TxCommitHash on branch_id"
+          ],
+          "postconditions": [
+            "Results satisfy Visible(a, tx_time, valid_time_ns) and canonical total ordering",
+            "result_digest equals S01::ComputeCanonicalDigest over canonical result projection"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RegisterRoleVocabulary",
+          "description": "Registers typed role names and cardinality bounds [min, max] for a HyperEdge kind in the append-only schema index.",
+          "capability_required": "OC-CAP-GRAPH-SCHEMA-WRITE",
+          "input_type": "RoleVocabularySpec",
+          "output_type": "TxCommitHash",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-SCHEMA-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ROLE_INTEGRITY_VIOLATION",
+              "description": "Role cardinality bounds are invalid (min > max).",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-SCHEMA-WRITE, global_coord, eval_time) verifies",
+            "For each role, min_cardinality <= max_cardinality (or max_cardinality is null)"
+          ],
+          "postconditions": [
+            "Role vocabulary persisted append-only in hypergraph schema index"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "NodeId": {
+          "kind": "primitive",
+          "description": "Persistent logical HyperNode identity anchor (UUIDv7 or canonical URN).",
+          "base_type": "string"
+        },
+        "EdgeId": {
+          "kind": "primitive",
+          "description": "Persistent logical HyperEdge identity anchor (UUIDv7 or canonical URN).",
+          "base_type": "string"
+        },
+        "RoleName": {
+          "kind": "primitive",
+          "description": "Canonical snake_case role identifier bound to HyperEdge participants.",
+          "base_type": "string"
+        },
+        "CanonicalMap": {
+          "kind": "primitive",
+          "description": "Sorted deterministic key-value map conforming to S01 OC-CANON-JSON-v1.",
+          "base_type": "map<string, any>"
+        },
+        "TxCommitHash": {
+          "kind": "alias",
+          "description": "Merkle-DAG commit root digest typed as S01::ContentDigest.",
+          "base_type": "S01::ContentDigest"
+        },
+        "TxWindow": {
+          "kind": "struct",
+          "description": "Half-open system transaction validity interval [tx_from, tx_to).",
+          "fields": {
+            "tx_from": { "type": "uint64", "required": true },
+            "tx_to": { "type": "uint64 | null", "required": true }
+          }
+        },
+        "ValidWindow": {
+          "kind": "struct",
+          "description": "Half-open domain validity interval [valid_from_ns, valid_to_ns).",
+          "fields": {
+            "valid_from_ns": { "type": "int64", "required": true },
+            "valid_to_ns": { "type": "int64 | null", "required": true }
+          }
+        },
+        "NodeRef": {
+          "kind": "struct",
+          "description": "Role participant reference optionally pinned to an exact assertion digest.",
+          "fields": {
+            "node_id": { "type": "NodeId", "required": true },
+            "pinned_assertion_id": { "type": "S01::ContentDigest | null", "required": true }
+          }
+        },
+        "HyperNode": {
+          "kind": "struct",
+          "description": "Immutable content-addressed bi-temporal node assertion.",
+          "extensible": true,
+          "fields": {
+            "node_id": { "type": "NodeId", "required": true },
+            "assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "node_kind": { "type": "string", "required": true },
+            "payload": { "type": "CanonicalMap", "required": true },
+            "payload_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "tx_window": { "type": "TxWindow", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "supersedes_assertion": { "type": "S01::ContentDigest | null", "required": true },
+            "merkle_commit": { "type": "TxCommitHash", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "HyperEdge": {
+          "kind": "struct",
+          "description": "Immutable content-addressed n-ary role-bound hyperedge assertion.",
+          "extensible": true,
+          "fields": {
+            "edge_id": { "type": "EdgeId", "required": true },
+            "assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "edge_kind": { "type": "string", "required": true },
+            "participants": { "type": "Map<RoleName, NodeRef[]>", "required": true },
+            "attributes": { "type": "CanonicalMap", "required": true },
+            "attributes_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "tx_window": { "type": "TxWindow", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "supersedes_assertion": { "type": "S01::ContentDigest | null", "required": true },
+            "merkle_commit": { "type": "TxCommitHash", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "HyperNodeInput": {
+          "kind": "struct",
+          "description": "Unsigned node payload submitted to AppendAssertion.",
+          "fields": {
+            "node_id": { "type": "NodeId", "required": true },
+            "node_kind": { "type": "string", "required": true },
+            "payload": { "type": "CanonicalMap", "required": true },
+            "supersedes_assertion": { "type": "S01::ContentDigest | null", "required": false, "default": null }
+          }
+        },
+        "HyperEdgeInput": {
+          "kind": "struct",
+          "description": "Unsigned n-ary hyperedge payload submitted to AppendAssertion.",
+          "fields": {
+            "edge_id": { "type": "EdgeId", "required": true },
+            "edge_kind": { "type": "string", "required": true },
+            "participants": { "type": "Map<RoleName, NodeRef[]>", "required": true },
+            "attributes": { "type": "CanonicalMap", "required": true },
+            "supersedes_assertion": { "type": "S01::ContentDigest | null", "required": false, "default": null }
+          }
+        },
+        "GraphQueryPattern": {
+          "kind": "struct",
+          "description": "Deterministic filter predicate over node_kind, edge_kind, entity_ids, and role participants.",
+          "fields": {
+            "node_kinds": { "type": "string[]", "required": false, "default": [] },
+            "edge_kinds": { "type": "string[]", "required": false, "default": [] },
+            "entity_ids": { "type": "string[]", "required": false, "default": [] },
+            "include_inherited_lattice": { "type": "boolean", "required": true }
+          }
+        },
+        "AppendAssertionRequest": {
+          "kind": "struct",
+          "description": "Input payload for AppendAssertion.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "nodes": { "type": "HyperNodeInput[]", "required": true },
+            "edges": { "type": "HyperEdgeInput[]", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "overlap_policy": { "type": "STRICT_REJECT | REPLACE_SLICE", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SupersedeAssertionRequest": {
+          "kind": "struct",
+          "description": "Input payload for SupersedeAssertion.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "target_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "replacement_node": { "type": "HyperNodeInput | null", "required": false, "default": null },
+            "replacement_edge": { "type": "HyperEdgeInput | null", "required": false, "default": null },
+            "reason_code": { "type": "string", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AppendAssertionReceipt": {
+          "kind": "struct",
+          "description": "Immutable commit receipt returned by AppendAssertion and SupersedeAssertion.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "tx_seq": { "type": "uint64", "required": true },
+            "tx_commit_hash": { "type": "TxCommitHash", "required": true },
+            "assertion_ids": { "type": "S01::ContentDigest[]", "required": true },
+            "closed_assertion_ids": { "type": "S01::ContentDigest[]", "required": true }
+          }
+        },
+        "QueryAtRequest": {
+          "kind": "struct",
+          "description": "Input payload for QueryAt.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "valid_time_ns": { "type": "int64", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "pattern": { "type": "GraphQueryPattern", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "QueryResult": {
+          "kind": "struct",
+          "description": "Canonically ordered query projection with S01 result_digest.",
+          "fields": {
+            "tx_commit_hash": { "type": "TxCommitHash", "required": true },
+            "nodes": { "type": "HyperNode[]", "required": true },
+            "edges": { "type": "HyperEdge[]", "required": true },
+            "result_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "RoleCardinality": {
+          "kind": "struct",
+          "description": "Minimum and optional maximum cardinality for a HyperEdge role.",
+          "fields": {
+            "min_cardinality": { "type": "uint32", "required": true },
+            "max_cardinality": { "type": "uint32 | null", "required": true }
+          }
+        },
+        "RoleVocabularySpec": {
+          "kind": "struct",
+          "description": "Schema specification for HyperEdge role bindings.",
+          "fields": {
+            "edge_kind": { "type": "string", "required": true },
+            "roles": { "type": "Map<RoleName, RoleCardinality>", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SupersessionEventPayload": {
+          "kind": "struct",
+          "description": "Ledger event payload emitted when an assertion is superseded.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "tx_commit_hash": { "type": "TxCommitHash", "required": true },
+            "closed_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "replacement_assertion_id": { "type": "S01::ContentDigest | null", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-GRAPH-ASSERTION-APPENDED",
+          "name": "GraphAssertionAppended",
+          "payload_type": "AppendAssertionReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when immutable HyperNode or HyperEdge assertions commit to a branch."
+        },
+        {
+          "event_id": "OC-EVT-GRAPH-ASSERTION-SUPERSEDED",
+          "name": "GraphAssertionSuperseded",
+          "payload_type": "SupersessionEventPayload",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an open assertion transaction window is closed via append-only supersession."
+        }
+      ],
+      "invariants": [
+        "INV-GRAPH-001",
+        "INV-GRAPH-002",
+        "INV-GRAPH-003",
+        "INV-GRAPH-007",
+        "INV-GRAPH-009"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-GRAPH-002",
+      "title": "4D BRLC Lattice Coordinate & Inheritance Resolver",
+      "owner_subsystem": "S02",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "4D Brand x Region x Locale x Channel product-poset registry, explicit OverrideEdge precedence, and deterministic LatticeMeetResolver with ProvenanceTrace emission.",
+      "operations": [
+        {
+          "name": "RegisterAxisPoset",
+          "description": "Validates acyclicity and universal top reachability via Kahn topological sort and registers an axis poset.",
+          "capability_required": "OC-CAP-GRAPH-LATTICE-WRITE",
+          "input_type": "AxisPosetSpec",
+          "output_type": "TxCommitHash",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-LATTICE-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_AXIS_CYCLE",
+              "description": "Axis poset parent_edges contain a cycle.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_INVALID_TOP_ELEMENT",
+              "description": "Axis poset lacks universal top * or contains disconnected elements.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-LATTICE-WRITE, global_coord, eval_time) verifies",
+            "Axis includes universal top * and every element reaches * via acyclic parent edges"
+          ],
+          "postconditions": [
+            "AxisPoset validated acyclic via Kahn topological sort and persisted at new TxCommitHash"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AddOverrideEdge",
+          "description": "Appends an explicit OverrideEdge establishing deterministic winner dominance over a loser assertion within scope_coord.",
+          "capability_required": "OC-CAP-GRAPH-LATTICE-WRITE",
+          "input_type": "OverrideEdgeInput",
+          "output_type": "AppendAssertionReceipt",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-LATTICE-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_OVERRIDE_CYCLE",
+              "description": "Adding winner > loser creates an override precedence cycle.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_ASSERTION_NOT_FOUND",
+              "description": "Winner or loser assertion_id does not exist on branch.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Both winner_assertion_id and loser_assertion_id exist in branch",
+            "Adding winner >_ovr loser preserves acyclicity of override relation"
+          ],
+          "postconditions": [
+            "OverrideEdge persisted as immutable HyperEdge(edge_kind=OverrideEdge)"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ResolveEffectiveGraph",
+          "description": "Resolves effective entity projections over the 4D BRLC product lattice, applying maximal-rank filtering and diamond detection entity-wide under WHOLE_ENTITY_REPLACE or per canonical dot-escaped leaf field_path f over A'_f (recursively decomposing nested CanonicalMap objects, followed by deterministic prefix-dominance resolution over every overlapping (p, p.*) pair among surviving leaf winners {f -> winner(M[f])} before map reconstruction so zero (p, p.*) overlap remains) under FIELD_LEVEL_OVERLAY, and emitting a signed ProvenanceTrace.",
+          "capability_required": "OC-CAP-GRAPH-READ",
+          "input_type": "ResolveEffectiveGraphRequest",
+          "output_type": "ResolvedProjection",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-READ capability for target_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_CONFLICT_AMBIGUOUS_DIAMOND",
+              "description": "Incomparable equal-rank assertions collided (entity-level |M| > 1 under WHOLE_ENTITY_REPLACE, or per-leaf |M[f]| > 1 over A'_f or incomparable overlapping (p, p.*) prefix pair under FIELD_LEVEL_OVERLAY, reporting deterministic field_path = p for (p, p.*) collisions and the lexicographically smallest colliding field_path ASC across any colliding paths) under STRICT_FAIL_AMBIGUOUS mode.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "Requested branch_id does not exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-READ, target_coord, eval_time) verifies",
+            "target_coord elements exist in registered B, R, L, C AxisPosets"
+          ],
+          "postconditions": [
+            "Applies LatticeMeetResolver precedence rules deterministically (entity-level M under WHOLE_ENTITY_REPLACE; per-leaf M[f] = max(A'_f) over recursively decomposed canonical dot-escaped CanonicalMap leaf paths field_path after OverrideEdge filtering under FIELD_LEVEL_OVERLAY, followed by order-independent prefix-dominance resolution over every overlapping (p, p.*) pair among {f -> winner(M[f])} comparing winner(M[p]) vs winner(M[p.*]) under >_prec to discard dominated p.* or dominated p—or failing with E_GRAPH_CONFLICT_AMBIGUOUS_DIAMOND reporting deterministic field_path = p, field_path ASC across colliding paths, when incomparable under STRICT_FAIL_AMBIGUOUS—so map reconstruction has zero (p, p.*) overlap)",
+            "Emits full ProvenanceTrace detailing inherited vs overridden axes and trace_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "AxisKind": {
+          "kind": "enum",
+          "description": "The four orthogonal dimensions of the BRLC lattice.",
+          "variants": ["B", "R", "L", "C"]
+        },
+        "LatticeCoord": {
+          "kind": "struct",
+          "description": "4-tuple coordinate in Brand x Region x Locale x Channel product lattice.",
+          "fields": {
+            "brand": { "type": "string", "required": true },
+            "region": { "type": "string", "required": true },
+            "locale": { "type": "string", "required": true },
+            "channel": { "type": "string", "required": true }
+          }
+        },
+        "AxisPoset": {
+          "kind": "struct",
+          "description": "Finite bounded join-semilattice poset for one lattice axis.",
+          "fields": {
+            "axis": { "type": "AxisKind", "required": true },
+            "top_element": { "type": "string", "required": true, "default": "*" },
+            "parent_edges": { "type": "Map<string, string[]>", "required": true }
+          }
+        },
+        "AxisPosetSpec": {
+          "kind": "struct",
+          "description": "Authorized request payload for RegisterAxisPoset.",
+          "fields": {
+            "poset": { "type": "AxisPoset", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "OverrideEdgeInput": {
+          "kind": "struct",
+          "description": "Input payload for AddOverrideEdge.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "winner_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "loser_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "scope_coord": { "type": "LatticeCoord", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ResolveEffectiveGraphRequest": {
+          "kind": "struct",
+          "description": "Input payload for ResolveEffectiveGraph.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "valid_time_ns": { "type": "int64", "required": true },
+            "target_coord": { "type": "LatticeCoord", "required": true },
+            "entity_ids": { "type": "string[]", "required": true },
+            "merge_strategy": { "type": "FIELD_LEVEL_OVERLAY | WHOLE_ENTITY_REPLACE", "required": true },
+            "resolution_mode": { "type": "STRICT_FAIL_AMBIGUOUS | DETERMINISTIC_AXIS_PRIORITY", "required": true },
+            "axis_priority": { "type": "AxisKind[]", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "FieldProvenance": {
+          "kind": "struct",
+          "description": "Per-field inheritance and override lineage inside ProvenanceTrace.",
+          "fields": {
+            "field_path": { "type": "string", "required": true },
+            "source_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "source_coord": { "type": "LatticeCoord", "required": true },
+            "inherited_axes": { "type": "AxisKind[]", "required": true },
+            "overridden_axes": { "type": "AxisKind[]", "required": true },
+            "resolution_rule": {
+              "type": "EXPLICIT_OVERRIDE_EDGE | EXACT_COORD | INHERITED_SPECIFICITY | AXIS_PRIORITY_TIEBREAK",
+              "required": true
+            }
+          }
+        },
+        "ProvenanceTrace": {
+          "kind": "struct",
+          "description": "Complete lattice resolution audit trace for an entity.",
+          "fields": {
+            "target_coord": { "type": "LatticeCoord", "required": true },
+            "entity_id": { "type": "string", "required": true },
+            "field_provenance": { "type": "FieldProvenance[]", "required": true },
+            "diamond_resolved_by_policy": { "type": "boolean", "required": true },
+            "suppressed_competitors": { "type": "S01::ContentDigest[]", "required": true },
+            "trace_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ResolvedProjection": {
+          "kind": "struct",
+          "description": "Resolved lattice projection with ProvenanceTraces and canonical projection_digest.",
+          "fields": {
+            "tx_commit_hash": { "type": "TxCommitHash", "required": true },
+            "target_coord": { "type": "LatticeCoord", "required": true },
+            "resolved_nodes": { "type": "HyperNode[]", "required": true },
+            "resolved_edges": { "type": "HyperEdge[]", "required": true },
+            "provenance_traces": { "type": "ProvenanceTrace[]", "required": true },
+            "projection_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "DiamondConflictDetail": {
+          "kind": "struct",
+          "description": "Diagnostic payload emitted when incomparable equal-rank assertions collide (entity-level or per-field under FIELD_LEVEL_OVERLAY).",
+          "fields": {
+            "entity_id": { "type": "string", "required": true },
+            "target_coord": { "type": "LatticeCoord", "required": true },
+            "competing_assertions": { "type": "S01::ContentDigest[]", "required": true },
+            "field_path": { "type": "string | null", "required": false, "default": null, "description": "Colliding canonical dot-escaped leaf field_path when diamond occurs per-field (or ancestor atomic leaf path p when an overlapping (p, p.*) pair is incomparable under >_prec) under FIELD_LEVEL_OVERLAY; deterministically selects the lexicographically smallest colliding path (field_path ASC) when multiple paths collide simultaneously." }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-GRAPH-AXIS-POSET-UPDATED",
+          "name": "AxisPosetUpdated",
+          "payload_type": "AxisPoset",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an acyclic axis poset is registered or extended."
+        },
+        {
+          "event_id": "OC-EVT-GRAPH-LATTICE-DIAMOND-DETECTED",
+          "name": "LatticeDiamondDetected",
+          "payload_type": "DiamondConflictDetail",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when LatticeMeetResolver detects incomparable equal-rank candidates."
+        }
+      ],
+      "invariants": [
+        "INV-GRAPH-002",
+        "INV-GRAPH-004",
+        "INV-GRAPH-005",
+        "INV-GRAPH-009"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-GRAPH-003",
+      "title": "Copy-on-Write Speculative Branching & Semantic Conflict Merge",
+      "owner_subsystem": "S02",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "O(1) Copy-on-Write Merkle-DAG speculative branching, deterministic LCA SemanticDelta diffing, and fail-closed three-way semantic merge prohibiting unresolved conflicts.",
+      "operations": [
+        {
+          "name": "ForkBranch",
+          "description": "Allocates an isolated CoW SpeculativeBranch pinned to base_merkle_root in O(1) time and space without copying graph data.",
+          "capability_required": "OC-CAP-GRAPH-BRANCH-FORK",
+          "input_type": "ForkBranchRequest",
+          "output_type": "SpeculativeBranch",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-BRANCH-FORK capability for lattice_scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "Parent branch_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_INVALID_TEMPORAL_COORD",
+              "description": "base_tx_time does not resolve to an immutable commit on parent_branch_id.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-BRANCH-FORK, lattice_scope, eval_time) verifies",
+            "parent_branch_id and base_tx_time resolve to an immutable Merkle root"
+          ],
+          "postconditions": [
+            "Creates isolated CoW SpeculativeBranch in O(1) without mutating parent or trunk"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "DiffBranch",
+          "description": "Computes a canonical symmetric SemanticDelta between two branches relative to their lowest common ancestor (LCA) Merkle commit.",
+          "capability_required": "OC-CAP-GRAPH-READ",
+          "input_type": "DiffBranchRequest",
+          "output_type": "SemanticDelta",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "One or both branches do not exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Both branch_a and branch_b exist and caller holds OC-CAP-GRAPH-READ capability"
+          ],
+          "postconditions": [
+            "Returns canonical SemanticDelta relative to LCA(branch_a, branch_b) with delta_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ResolveAndMerge",
+          "description": "Performs fail-closed three-way structural, temporal, lattice-diamond, and semantic invariant conflict detection; atomically aborts with ConflictBundle on any unresolved conflict or commits merge on target_branch.",
+          "capability_required": "OC-CAP-GRAPH-BRANCH-MERGE",
+          "input_type": "ResolveAndMergeRequest",
+          "output_type": "MergeResult",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-BRANCH-MERGE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_UNRESOLVED_CONFLICT",
+              "description": "Unresolved structural, temporal, diamond, or semantic invariant conflict blocks merge; target untouched and ConflictBundle returned.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "Source or target branch does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_ALREADY_CLOSED",
+              "description": "Source branch is already MERGED or ABANDONED.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_ISOLATION_BREACH",
+              "description": "Merge references foreign uncommitted branch history or violates CoW Merkle-DAG isolation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-GRAPH-BRANCH-MERGE, target_scope, eval_time) verifies",
+            "source_branch.status in {OPEN, CONFLICT_BLOCKED}"
+          ],
+          "postconditions": [
+            "If any unresolved conflict exists, aborts atomically (target untouched), marks source_branch CONFLICT_BLOCKED, and returns E_GRAPH_UNRESOLVED_CONFLICT with ConflictBundle; retries from CONFLICT_BLOCKED with resolution_attestations are accepted",
+            "If zero unresolved conflicts remain, commits atomic merge TxCommitHash on target_branch and marks source_branch MERGED"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AbandonBranch",
+          "description": "Transitions an OPEN speculative branch to ABANDONED while preserving its Merkle history for auditability.",
+          "capability_required": "OC-CAP-GRAPH-BRANCH-MERGE",
+          "input_type": "AbandonBranchRequest",
+          "output_type": "SpeculativeBranch",
+          "errors": [
+            {
+              "code": "E_GRAPH_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GRAPH-BRANCH-MERGE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_NOT_FOUND",
+              "description": "Target branch_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_GRAPH_BRANCH_ALREADY_CLOSED",
+              "description": "Target branch is trunk or already closed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "branch_id != trunk and branch.status == OPEN"
+          ],
+          "postconditions": [
+            "Marks branch status ABANDONED; Merkle history preserved for auditability"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "BranchId": {
+          "kind": "primitive",
+          "description": "Branch identifier ('trunk' or 'br-' + UUIDv7).",
+          "base_type": "string"
+        },
+        "BranchStatus": {
+          "kind": "enum",
+          "description": "Lifecycle status of a SpeculativeBranch.",
+          "variants": ["OPEN", "MERGED", "ABANDONED", "CONFLICT_BLOCKED"]
+        },
+        "SpeculativeBranch": {
+          "kind": "struct",
+          "description": "Copy-on-Write Merkle-DAG speculative branch header.",
+          "extensible": true,
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "parent_branch_id": { "type": "BranchId", "required": true },
+            "base_tx_seq": { "type": "uint64", "required": true },
+            "base_merkle_root": { "type": "TxCommitHash", "required": true },
+            "head_merkle_root": { "type": "TxCommitHash", "required": true },
+            "valid_window_scope": { "type": "ValidWindow", "required": true },
+            "lattice_scope": { "type": "LatticeCoord", "required": true },
+            "status": { "type": "BranchStatus", "required": true },
+            "created_by": { "type": "S01::PrincipalId", "required": true },
+            "created_at_ns": { "type": "int64", "required": true },
+            "_preservedExtensions": { "type": "CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "SupersessionPair": {
+          "kind": "struct",
+          "description": "Old and replacement assertion digest pair inside SemanticDelta.",
+          "fields": {
+            "old_assertion_id": { "type": "S01::ContentDigest", "required": true },
+            "new_assertion_id": { "type": "S01::ContentDigest | null", "required": true }
+          }
+        },
+        "AttributeOverrideDiff": {
+          "kind": "struct",
+          "description": "Field-level attribute difference across branches.",
+          "fields": {
+            "entity_id": { "type": "string", "required": true },
+            "field_path": { "type": "string", "required": true },
+            "val_a_digest": { "type": "S01::ContentDigest", "required": true },
+            "val_b_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true }
+          }
+        },
+        "LatticeShiftDiff": {
+          "kind": "struct",
+          "description": "Lattice coordinate specialization or widening change.",
+          "fields": {
+            "entity_id": { "type": "string", "required": true },
+            "old_coord": { "type": "LatticeCoord", "required": true },
+            "new_coord": { "type": "LatticeCoord", "required": true },
+            "direction": { "type": "WIDENED | NARROWED | SHIFTED", "required": true }
+          }
+        },
+        "TemporalOverlapDiff": {
+          "kind": "struct",
+          "description": "Detected overlapping valid_window pair across compared branches.",
+          "fields": {
+            "entity_id": { "type": "string", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "window_a": { "type": "ValidWindow", "required": true },
+            "window_b": { "type": "ValidWindow", "required": true },
+            "intersection_window": { "type": "ValidWindow", "required": true }
+          }
+        },
+        "SemanticDelta": {
+          "kind": "struct",
+          "description": "Canonical symmetric structural and semantic diff relative to LCA.",
+          "fields": {
+            "lca_merkle_root": { "type": "TxCommitHash", "required": true },
+            "added_nodes": { "type": "HyperNode[]", "required": true },
+            "superseded_nodes": { "type": "SupersessionPair[]", "required": true },
+            "added_edges": { "type": "HyperEdge[]", "required": true },
+            "superseded_edges": { "type": "SupersessionPair[]", "required": true },
+            "attribute_overrides": { "type": "AttributeOverrideDiff[]", "required": true },
+            "lattice_coord_shifts": { "type": "LatticeShiftDiff[]", "required": true },
+            "temporal_overlaps": { "type": "TemporalOverlapDiff[]", "required": true },
+            "delta_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ConflictKind": {
+          "kind": "enum",
+          "description": "Four exhaustive conflict classifications blocking automatic merge.",
+          "variants": [
+            "CONFLICT_STRUCTURAL",
+            "CONFLICT_TEMPORAL_OVERLAP",
+            "CONFLICT_AMBIGUOUS_DIAMOND",
+            "CONFLICT_SEMANTIC_INVARIANT"
+          ]
+        },
+        "ConflictItem": {
+          "kind": "struct",
+          "description": "Individual conflict record hashed by conflict_hash.",
+          "fields": {
+            "conflict_hash": { "type": "S01::ContentDigest", "required": true },
+            "kind": { "type": "ConflictKind", "required": true },
+            "entity_id": { "type": "string", "required": true },
+            "lattice_coord": { "type": "LatticeCoord", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "source_assertion_id": { "type": "S01::ContentDigest | null", "required": true },
+            "target_assertion_id": { "type": "S01::ContentDigest | null", "required": true },
+            "auto_resolvable": { "type": "boolean", "required": true },
+            "description": { "type": "string", "required": true }
+          }
+        },
+        "ConflictBundle": {
+          "kind": "struct",
+          "description": "Signed escalation bundle emitted when ResolveAndMerge aborts on unresolved conflicts.",
+          "fields": {
+            "conflict_bundle_id": { "type": "string", "required": true },
+            "source_branch_id": { "type": "BranchId", "required": true },
+            "target_branch_id": { "type": "BranchId", "required": true },
+            "lca_merkle_root": { "type": "TxCommitHash", "required": true },
+            "conflicts": { "type": "ConflictItem[]", "required": true },
+            "affected_lattice_coords": { "type": "LatticeCoord[]", "required": true },
+            "escalation_targets": { "type": "string[]", "required": true },
+            "bundle_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ResolutionAttestation": {
+          "kind": "struct",
+          "description": "Authorized, S01-signed conflict resolution binding a specific conflict_hash.",
+          "fields": {
+            "conflict_hash": { "type": "S01::ContentDigest", "required": true },
+            "resolution_strategy": { "type": "SPLIT_INTERVAL | EXPLICIT_OVERRIDE | RETRACT_COMPETITOR", "required": true },
+            "signer": { "type": "S01::PrincipalId", "required": true },
+            "signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "MergeResult": {
+          "kind": "struct",
+          "description": "Atomic commit result returned on conflict-free ResolveAndMerge.",
+          "fields": {
+            "target_branch_id": { "type": "BranchId", "required": true },
+            "source_branch_id": { "type": "BranchId", "required": true },
+            "merge_tx_commit_hash": { "type": "TxCommitHash", "required": true },
+            "merkle_parents": { "type": "TxCommitHash[]", "required": true },
+            "applied_delta_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ForkBranchRequest": {
+          "kind": "struct",
+          "description": "Input payload for ForkBranch.",
+          "fields": {
+            "parent_branch_id": { "type": "BranchId", "required": true },
+            "base_tx_time": { "type": "uint64 | LATEST", "required": true },
+            "valid_window_scope": { "type": "ValidWindow", "required": true },
+            "lattice_scope": { "type": "LatticeCoord", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DiffBranchRequest": {
+          "kind": "struct",
+          "description": "Input payload for DiffBranch.",
+          "fields": {
+            "branch_a": { "type": "BranchId", "required": true },
+            "branch_b": { "type": "BranchId", "required": true },
+            "valid_window": { "type": "ValidWindow", "required": true },
+            "lattice_scope": { "type": "LatticeCoord", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ResolveAndMergeRequest": {
+          "kind": "struct",
+          "description": "Input payload for ResolveAndMerge.",
+          "fields": {
+            "source_branch_id": { "type": "BranchId", "required": true },
+            "target_branch_id": { "type": "BranchId", "required": true },
+            "merge_policy": { "type": "STRICT_FAIL_ON_CONFLICT | ATTESTED_RESOLUTION", "required": true },
+            "resolution_attestations": { "type": "ResolutionAttestation[]", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AbandonBranchRequest": {
+          "kind": "struct",
+          "description": "Input payload for AbandonBranch.",
+          "fields": {
+            "branch_id": { "type": "BranchId", "required": true },
+            "reason": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-GRAPH-BRANCH-FORKED",
+          "name": "SpeculativeBranchForked",
+          "payload_type": "SpeculativeBranch",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an isolated CoW speculative branch is forked."
+        },
+        {
+          "event_id": "OC-EVT-GRAPH-BRANCH-MERGED",
+          "name": "BranchMergeCommitted",
+          "payload_type": "MergeResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ResolveAndMerge commits cleanly onto target_branch."
+        },
+        {
+          "event_id": "OC-EVT-GRAPH-BRANCH-MERGE-BLOCKED",
+          "name": "BranchMergeBlockedWithConflictBundle",
+          "payload_type": "ConflictBundle",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ResolveAndMerge aborts atomically due to unresolved conflicts."
+        }
+      ],
+      "invariants": [
+        "INV-GRAPH-001",
+        "INV-GRAPH-003",
+        "INV-GRAPH-006",
+        "INV-GRAPH-008",
+        "INV-GRAPH-009",
+        "INV-GRAPH-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

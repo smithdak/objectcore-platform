@@ -1,0 +1,93 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W0-006",
+  "title": "Layer 3 Surface, Protocol, Memory, Adapter & Cutover Contracts Freeze",
+  "description": "Freezes Layer 3 dual-surface, OCAP/MCP/A2A protocols, institutional memory, equal-class DXP adapters, platform micro-adapters, and cutover contracts.",
+  "wave": 0,
+  "owner_subsystem": "S06",
+  "owned_paths": [
+    "contracts/@objectcore/protocol-contracts"
+  ],
+  "depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005"
+  ],
+  "contracts_produced": [
+    "OC-CTR-SURF-001",
+    "OC-CTR-SURF-002",
+    "OC-CTR-SURF-003",
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002",
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002",
+    "OC-CTR-DXP-001",
+    "OC-CTR-DXP-002",
+    "OC-CTR-DXP-003",
+    "OC-CTR-DXP-004",
+    "OC-CTR-PLAT-001",
+    "OC-CTR-PLAT-002",
+    "OC-CTR-PLAT-003",
+    "OC-CTR-PLAT-004",
+    "OC-CTR-CUTOVER-001"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002",
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-GRAPH-003",
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-PROOF-001",
+    "OC-CTR-PROOF-002",
+    "OC-CTR-PROOF-003",
+    "OC-CTR-DECIDE-001",
+    "OC-CTR-DECIDE-002",
+    "OC-CTR-DECIDE-003",
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002",
+    "OC-CTR-PARITY-001"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-SURF-001",
+      "OC-CTR-SURF-002",
+      "OC-CTR-SURF-003",
+      "OC-CTR-PROTO-001",
+      "OC-CTR-PROTO-002",
+      "OC-CTR-MEM-001",
+      "OC-CTR-MEM-002",
+      "OC-CTR-DXP-001",
+      "OC-CTR-DXP-002",
+      "OC-CTR-DXP-003",
+      "OC-CTR-DXP-004",
+      "OC-CTR-PLAT-001",
+      "OC-CTR-PLAT-002",
+      "OC-CTR-PLAT-003",
+      "OC-CTR-PLAT-004",
+      "OC-CTR-CUTOVER-001"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-000"
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S01",
+  "code": "OC-TCB-KERNEL",
+  "name": "Immutable Trusted Computing Base & Trust Kernel",
+  "description": "Immutable Layer-0 Trusted Computing Base providing deterministic canonical hashing, hardware-backed human root quorums, attenuated object-capability semilattice verification, pure constitutional axiom predicates, Merkle proof-receipt verification, and the self-improvement admission gate.",
+  "layer": 0,
+  "milestone": "M1",
+  "requirement_refs": [
+    "R1.5",
+    "R3.3",
+    "R4.1",
+    "R4.8"
+  ],
+  "spec_doc": "spec/01-tcb-kernel-and-trust-model.md",
+  "owned_target_packages": [
+    "packages/@objectcore/tcb-kernel",
+    "packages/@objectcore/crypto-proofs",
+    "packages/@objectcore/capability-tokens"
+  ],
+  "dependencies": [],
+  "exports": [
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "imports": [],
+  "invariants": [
+    "INV-TCB-001",
+    "INV-TCB-002",
+    "INV-TCB-003",
+    "INV-TCB-004",
+    "INV-TCB-005",
+    "INV-TCB-006",
+    "INV-TCB-007",
+    "INV-TCB-008",
+    "INV-TCB-009",
+    "INV-TCB-010"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": false,
+    "upgrade_mode": "offline-quorum-attestation",
+    "compatibility_policy": "frozen-tcb-immutable",
+    "tcb_ring": "L0-immutable-tcb"
+  }
+}

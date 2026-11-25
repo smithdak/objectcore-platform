@@ -1,0 +1,94 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S16",
+  "code": "OC-ADAPTER-UMBRACO",
+  "name": "Equal-Class Umbraco CMS Source Adapter",
+  "description": "Layer-3 equal-class read-only source adapter extracting Umbraco document types, compositions, culture/segment variants, Block List and Block Grid layouts, workflows, hostnames, media crops, user/member permissions, and forms/Examine descriptors into S10 canonical IR with zero core privileges.",
+  "layer": 3,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2",
+    "R2-F10",
+    "R4.1",
+    "R4.6"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "adapters/@objectcore/dxp-umbraco"
+  ],
+  "dependencies": [
+    "S10",
+    "S11",
+    "S14"
+  ],
+  "exports": [
+    "OC-CTR-DXP-002"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRBundle",
+        "IRDigest",
+        "SemVer"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRBehavioralTraceBundle",
+        "IRDeltaEvent"
+      ]
+    },
+    {
+      "from_subsystem": "S11",
+      "contract_id": "OC-CTR-SPI-001",
+      "symbols": [
+        "ConnectionSpec",
+        "AdapterCapabilityManifest",
+        "ScopeFilter",
+        "Checkpoint",
+        "SnapshotChunkResult",
+        "DeltaBatchResult",
+        "RouteProbeSet",
+        "DXPAdapterRegistrationDescriptor",
+        "probe",
+        "snapshot",
+        "delta",
+        "captureBehavioralBaseline",
+        "selfTestConformance"
+      ]
+    },
+    {
+      "from_subsystem": "S11",
+      "contract_id": "OC-CTR-SPI-002",
+      "symbols": [
+        "SyntheticFixtureSpec",
+        "AdapterConformanceReport"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "ExtensionManifest",
+        "ExtensionFamily",
+        "RegisterExtension"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-DXP-001",
+    "INV-DXP-002",
+    "INV-DXP-003"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "strict-spi-conformance",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

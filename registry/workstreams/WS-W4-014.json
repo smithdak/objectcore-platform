@@ -1,0 +1,65 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-014",
+  "title": "S20 Strangler-Fig Cutover Orchestrator",
+  "description": "Implements proof-gated CutoverFSM, shadow-eval parity gating, CDC delta sync, and sub-second rollback in protocols/@objectcore/edge-strangler.",
+  "wave": 4,
+  "owner_subsystem": "S20",
+  "owned_paths": [
+    "protocols/@objectcore/edge-strangler"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-003",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-005",
+    "OC-WS-W4-005"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-003",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-005",
+    "OC-WS-W4-005"
+  ],
+  "contracts_produced": [
+    "OC-CTR-CUTOVER-001"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002",
+    "OC-CTR-PARITY-001",
+    "OC-CTR-SPI-001",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-CUTOVER-001"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

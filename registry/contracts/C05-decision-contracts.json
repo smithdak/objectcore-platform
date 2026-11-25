@@ -1,0 +1,715 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C05",
+  "owner_subsystem": "S05",
+  "spec_doc": "spec/05-neuro-symbolic-decision-autonomy.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-DECIDE-001",
+      "title": "Symbolic Invariant Gate & Lexicographic Veto Engine",
+      "owner_subsystem": "S05",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Evaluates stratified Datalog, bounded QF-LIA SMT, and conjunctive predicate invariants over CandidateActions against a pinned S02::ResolvedProjection, enforcing strict lexicographic dominance where any symbolic veto yields -infinity utility.",
+      "operations": [
+        {
+          "name": "EvaluateSymbolicGate",
+          "description": "Filters CandidateActions against all applicable SymbolicVetoInvariants and emits deterministic SymbolicActionVerdicts and admitted_actions.",
+          "capability_required": "OC-CAP-DECIDE-GATE",
+          "input_type": "SymbolicGateInput",
+          "output_type": "SymbolicGateResult",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-DECIDE-GATE.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_SYMBOLIC_VETO",
+              "description": "One or more candidate actions violated a hard SymbolicVetoInvariant.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_ALL_ACTIONS_VETOED",
+              "description": "Every candidate action was vetoed when fail_if_all_vetoed is true.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_INVARIANT_UNSTRATIFIED_OR_BOUND_EXCEEDED",
+              "description": "Invariant rule contains unstratified negation or exceeded max_solver_steps.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-GATE, target_coord, eval_time) verifies",
+            "Every invariant is stratified and bounded by max_solver_steps <= 4096"
+          ],
+          "postconditions": [
+            "Every vetoed candidate receives lexicographic_rank_flag = 0 and never enters admitted_actions",
+            "Returns canonical gate_digest computed via S01::ComputeCanonicalDigest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RegisterSymbolicInvariant",
+          "description": "Validates stratification and solver step bounds for a SymbolicVetoInvariant and commits it into S02.",
+          "capability_required": "OC-CAP-DECIDE-POLICY-WRITE",
+          "input_type": "RegisterSymbolicInvariantInput",
+          "output_type": "SymbolicInvariantReceipt",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-POLICY-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_INVARIANT_UNSTRATIFIED_OR_BOUND_EXCEEDED",
+              "description": "Invariant rule failed stratification check or max_solver_steps > 4096.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-POLICY-WRITE, invariant.lattice_scope, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Persists immutable invariant rule in S02 via S02::AppendAssertion"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "SymbolicLogicDialect": {
+          "kind": "enum",
+          "description": "Decidable, bounded-step symbolic logic dialects supported by EvaluateSymbolicGate.",
+          "variants": [
+            "STRATIFIED_DATALOG",
+            "QF_LIA_SMT",
+            "CONJUNCTIVE_PREDICATE"
+          ]
+        },
+        "SymbolicVetoInvariant": {
+          "kind": "struct",
+          "description": "Hard symbolic constraint that vetoes any candidate action violating its predicate.",
+          "fields": {
+            "invariant_id": { "type": "string", "required": true },
+            "dialect": { "type": "SymbolicLogicDialect", "required": true },
+            "rule_ast": { "type": "S02::CanonicalMap", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "hard_veto_error_code": { "type": "string", "required": true },
+            "max_solver_steps": { "type": "uint16", "required": true }
+          }
+        },
+        "CandidateAction": {
+          "kind": "struct",
+          "description": "Proposed action evaluated by the symbolic gate before causal ranking.",
+          "fields": {
+            "action_id": { "type": "string", "required": true },
+            "action_kind": { "type": "string", "required": true },
+            "target_entity_id": { "type": "string", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "payload": { "type": "S02::CanonicalMap", "required": true },
+            "estimated_blast_radius": { "type": "S01::BlastRadiusTier", "required": true },
+            "required_claim_ids": { "type": "S02::NodeId[]", "required": true }
+          }
+        },
+        "SymbolicGateInput": {
+          "kind": "struct",
+          "description": "Input payload for EvaluateSymbolicGate.",
+          "fields": {
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "invariants": { "type": "SymbolicVetoInvariant[]", "required": true },
+            "candidates": { "type": "CandidateAction[]", "required": true },
+            "projection": { "type": "S02::ResolvedProjection", "required": true },
+            "fail_if_all_vetoed": { "type": "boolean", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SymbolicActionVerdict": {
+          "kind": "struct",
+          "description": "Per-action feasibility verdict produced by the symbolic gate.",
+          "fields": {
+            "action_id": { "type": "string", "required": true },
+            "feasible": { "type": "boolean", "required": true },
+            "lexicographic_rank_flag": { "type": "uint8", "required": true },
+            "violated_invariant_ids": { "type": "string[]", "required": true },
+            "solver_steps_used": { "type": "uint16", "required": true }
+          }
+        },
+        "SymbolicGateResult": {
+          "kind": "struct",
+          "description": "Canonical output of EvaluateSymbolicGate partitioning feasible vs vetoed actions.",
+          "fields": {
+            "admitted_actions": { "type": "CandidateAction[]", "required": true },
+            "vetoed_action_ids": { "type": "string[]", "required": true },
+            "verdicts": { "type": "SymbolicActionVerdict[]", "required": true },
+            "gate_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "RegisterSymbolicInvariantInput": {
+          "kind": "struct",
+          "description": "Input payload for RegisterSymbolicInvariant.",
+          "fields": {
+            "invariant": { "type": "SymbolicVetoInvariant", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SymbolicInvariantReceipt": {
+          "kind": "struct",
+          "description": "Immutable receipt confirming registration of a SymbolicVetoInvariant.",
+          "fields": {
+            "invariant_id": { "type": "string", "required": true },
+            "invariant_digest": { "type": "S01::ContentDigest", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DECIDE-SYMBOLIC-VETO",
+          "name": "SymbolicInvariantVetoed",
+          "payload_type": "SymbolicGateResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when one or more candidate actions are vetoed by the symbolic invariant gate."
+        }
+      ],
+      "invariants": [
+        "INV-DECIDE-001",
+        "INV-DECIDE-002",
+        "INV-DECIDE-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-DECIDE-002",
+      "title": "Causal & Contextual Decision Engine & OC-REG-CAUSAL-EVAL Port",
+      "owner_subsystem": "S05",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Ranks symbolically admitted CandidateActions using acyclic StructuralCausalModels, PII-free ContextVectors, propensity positivity bounds, and pure seed-deterministic OC-REG-CAUSAL-EVAL uplift estimators.",
+      "operations": [
+        {
+          "name": "ComputeCausalDecision",
+          "description": "Ranks symbolically feasible actions via counterfactual uplift estimation under a verified StructuralCausalModel and PII-free ContextVector, emitting a signed RankedDecisionDirective.",
+          "capability_required": "OC-CAP-DECIDE-INFER",
+          "input_type": "ComputeCausalDecisionInput",
+          "output_type": "RankedDecisionDirective",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-INFER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_SYMBOLIC_VETO",
+              "description": "Input symbolic_gate_result failed integrity check or contains non-admitted actions.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_ALL_ACTIONS_VETOED",
+              "description": "Admitted action set is empty; no action can be selected.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_CAUSAL_MODEL_CYCLE",
+              "description": "StructuralCausalModel dependency graph contains a directed cycle.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_CAUSAL_POSITIVITY_VIOLATION",
+              "description": "Estimated treatment propensity falls below model.min_propensity_milli.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_PII_CONTAMINATION",
+              "description": "ContextVector failed PII-free attestation digest or contains disallowed raw identifiers.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_EVALUATOR_NOT_FOUND",
+              "description": "Requested evaluator_id is not registered in OC-REG-CAUSAL-EVAL.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-INFER, context.target_coord, eval_time) verifies",
+            "symbolic_gate_result.admitted_actions is non-empty",
+            "StructuralCausalModel passes Kahn acyclicity check"
+          ],
+          "postconditions": [
+            "selected_action_id belongs strictly to symbolic_gate_result.admitted_actions",
+            "Returns bit-deterministic RankedDecisionDirective given (seed_digest, snapshot, context)"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "bounded-stochastic-with-seed"
+        },
+        {
+          "name": "ValidateCausalModel",
+          "description": "Pure Kahn topological validation verifying StructuralCausalModel acyclicity and valid variable roles.",
+          "capability_required": "public-pure",
+          "input_type": "StructuralCausalModel",
+          "output_type": "CausalModelCheckReport",
+          "errors": [
+            {
+              "code": "E_DECIDE_CAUSAL_MODEL_CYCLE",
+              "description": "Causal DAG contains a cycle or dangling parent_vars reference.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "StructuralCausalModel declares non-empty variables, treatment_var, and outcome_var"
+          ],
+          "postconditions": [
+            "Returns topological_order and model_digest when acyclic"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RegisterCausalEvaluator",
+          "description": "Registers a pure, seed-deterministic counterfactual uplift estimator plugin under OC-REG-CAUSAL-EVAL.",
+          "capability_required": "OC-CAP-DECIDE-EVAL-REGISTER",
+          "input_type": "RegisterCausalEvalInput",
+          "output_type": "CausalEvalRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-EVAL-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_EVALUATOR_IMPURE",
+              "description": "Evaluator does not enforce PII-free context or exceeds max_eval_steps.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-EVAL-REGISTER, global_scope, eval_time) verifies",
+            "requires_pii_free_context == true"
+          ],
+          "postconditions": [
+            "Persists immutable evaluator descriptor in S02 via S02::AppendAssertion"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "CausalVariableRole": {
+          "kind": "enum",
+          "description": "Structural role of a variable in a StructuralCausalModel DAG.",
+          "variants": [
+            "TREATMENT",
+            "OUTCOME",
+            "CONFOUNDER",
+            "MEDIATOR",
+            "INSTRUMENT"
+          ]
+        },
+        "CausalVariable": {
+          "kind": "struct",
+          "description": "Node in a StructuralCausalModel DAG.",
+          "fields": {
+            "var_name": { "type": "string", "required": true },
+            "role": { "type": "CausalVariableRole", "required": true },
+            "domain_kind": { "type": "CONTINUOUS_MILLI | CATEGORICAL | BOOLEAN", "required": true },
+            "parent_vars": { "type": "string[]", "required": true }
+          }
+        },
+        "StructuralCausalModel": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-DECIDE-StructuralCausalModel@v1.0. Acyclic causal DAG governing counterfactual uplift estimation.",
+          "extensible": true,
+          "fields": {
+            "model_id": { "type": "string", "required": true },
+            "semver": { "type": "string", "required": true },
+            "variables": { "type": "CausalVariable[]", "required": true },
+            "treatment_var": { "type": "string", "required": true },
+            "outcome_var": { "type": "string", "required": true },
+            "min_propensity_milli": { "type": "uint16", "required": true },
+            "model_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "ContextVector": {
+          "kind": "struct",
+          "description": "PII-free, cohort-bucketed contextual feature vector for causal inference.",
+          "fields": {
+            "context_id": { "type": "string", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "pii_free_features": { "type": "S02::CanonicalMap", "required": true },
+            "pii_scrubbed_attestation_digest": { "type": "S01::ContentDigest", "required": true },
+            "bucket_cohort_id": { "type": "string", "required": true }
+          }
+        },
+        "CausalModelCheckReport": {
+          "kind": "struct",
+          "description": "Output of ValidateCausalModel confirming DAG acyclicity.",
+          "fields": {
+            "acyclic": { "type": "boolean", "required": true },
+            "topological_order": { "type": "string[]", "required": true },
+            "model_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "RankedActionScore": {
+          "kind": "struct",
+          "description": "Counterfactual uplift estimate and positivity telemetry for an admitted action.",
+          "fields": {
+            "action_id": { "type": "string", "required": true },
+            "expected_uplift_bps": { "type": "int32", "required": true },
+            "ci_low_bps": { "type": "int32", "required": true },
+            "ci_high_bps": { "type": "int32", "required": true },
+            "propensity_milli": { "type": "uint16", "required": true },
+            "lexicographic_feasible": { "type": "boolean", "required": true },
+            "estimated_blast_radius": { "type": "S01::BlastRadiusTier", "required": true }
+          }
+        },
+        "RankedDecisionDirective": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-DECIDE-RankedDecisionDirective@v1.0. Signed decision directive consumed by S06 Dual-Surface Compiler.",
+          "extensible": true,
+          "fields": {
+            "directive_id": { "type": "string", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "selected_action_id": { "type": "string", "required": true },
+            "ranked_candidates": { "type": "RankedActionScore[]", "required": true },
+            "fallback_action_id": { "type": "string", "required": true },
+            "effective_autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "requires_human_signoff": { "type": "boolean", "required": true },
+            "seed_digest": { "type": "S01::ContentDigest", "required": true },
+            "causal_trace_digest": { "type": "S01::ContentDigest", "required": true },
+            "directive_digest": { "type": "S01::ContentDigest", "required": true },
+            "engine_principal": { "type": "S01::PrincipalId", "required": true },
+            "engine_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "ComputeCausalDecisionInput": {
+          "kind": "struct",
+          "description": "Input payload for ComputeCausalDecision.",
+          "fields": {
+            "symbolic_gate_result": { "type": "SymbolicGateResult", "required": true },
+            "causal_model": { "type": "StructuralCausalModel", "required": true },
+            "context": { "type": "ContextVector", "required": true },
+            "evaluator_id": { "type": "string", "required": true },
+            "autonomy_snapshot": { "type": "AutonomyStateSnapshot", "required": true },
+            "seed_digest": { "type": "S01::ContentDigest", "required": true },
+            "engine_principal": { "type": "S01::PrincipalId", "required": true },
+            "engine_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RegisterCausalEvalInput": {
+          "kind": "struct",
+          "description": "Input payload for RegisterCausalEvaluator.",
+          "fields": {
+            "evaluator_id": { "type": "string", "required": true },
+            "semver": { "type": "string", "required": true },
+            "estimator_kind": { "type": "DOUBLY_ROBUST | CATE_UPLIFT | THOMPSON_SEEDED", "required": true },
+            "requires_pii_free_context": { "type": "boolean", "required": true },
+            "max_eval_steps": { "type": "uint16", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "CausalEvalRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Immutable receipt confirming registration under OC-REG-CAUSAL-EVAL.",
+          "fields": {
+            "evaluator_id": { "type": "string", "required": true },
+            "evaluator_digest": { "type": "S01::ContentDigest", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DECIDE-DIRECTIVE-EMITTED",
+          "name": "CausalDirectiveEmitted",
+          "payload_type": "RankedDecisionDirective",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a symbolically feasible, causally ranked decision directive is signed."
+        },
+        {
+          "event_id": "OC-EVT-DECIDE-CAUSAL-EVAL-REGISTERED",
+          "name": "CausalEvaluatorRegistered",
+          "payload_type": "CausalEvalRegistrationReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a causal estimator plugin registers under OC-REG-CAUSAL-EVAL."
+        }
+      ],
+      "invariants": [
+        "INV-DECIDE-001",
+        "INV-DECIDE-003",
+        "INV-DECIDE-004",
+        "INV-DECIDE-005",
+        "INV-DECIDE-008",
+        "INV-DECIDE-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-DECIDE-003",
+      "title": "Risk-Calibrated Autonomy Governor (A0-A4)",
+      "owner_subsystem": "S05",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Enforces A0-A4 risk-calibrated autonomy ceilings, Expected Calibration Error (ECE) and drift auto-throttling, human quorum ceiling elevation, and AUTONOMY_POLICY ProofReceipt emission for S03 statecharts.",
+      "operations": [
+        {
+          "name": "EvaluateAutonomyPolicy",
+          "description": "Evaluates requested autonomy tier against AutonomyPolicyEnvelope, blast radius, ECE/drift health, and optional HUMAN_ROOT QuorumAttestation, emitting an AUTONOMY_POLICY or OC-PROOF-CALIBRATION-DRIFT ProofReceipt.",
+          "capability_required": "OC-CAP-DECIDE-GOVERN",
+          "input_type": "EvaluateAutonomyInput",
+          "output_type": "AutonomyGovernanceDecision",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-GOVERN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_AUTONOMY_THROTTLED",
+              "description": "Autonomy is currently throttled due to calibration drift or circuit clamp.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_AUTONOMY_CEILING_EXCEEDED",
+              "description": "Requested tier exceeds policy.ceiling_tier without verified HUMAN_ROOT quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_CALIBRATION_DRIFT_ACTIVE",
+              "description": "Observed ECE or drift exceeds policy thresholds, forcing auto-throttle.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_BLAST_RADIUS_EXCEEDED",
+              "description": "Action blast radius exceeds policy.max_blast_radius without human signoff.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-GOVERN, policy.lattice_scope, eval_time) verifies",
+            "verifier_principal.id != proposer_principal_id"
+          ],
+          "postconditions": [
+            "Updates AutonomyStateSnapshot deterministically and emits S01::ProofReceipt (AUTONOMY_POLICY)"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ReportCalibrationTelemetry",
+          "description": "Ingests calibration ECE and drift telemetry and triggers automatic autonomy tier downgrade whenever thresholds breach.",
+          "capability_required": "OC-CAP-DECIDE-TELEMETRY",
+          "input_type": "CalibrationTelemetryInput",
+          "output_type": "AutonomyStateSnapshot",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-TELEMETRY capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-TELEMETRY, policy.lattice_scope, eval_time) verifies",
+            "sample_count >= 1"
+          ],
+          "postconditions": [
+            "Auto-throttles effective_tier to A1/A0 if observed_ece_milli > max_ece_milli or observed_drift_milli > max_drift_milli"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RecoverAutonomyThrottle",
+          "description": "Evaluates replay calibration recovery proof and optional human quorum to restore autonomy tier and emit OC-PROOF-CALIBRATION-RECOVERY.",
+          "capability_required": "OC-CAP-DECIDE-GOVERN",
+          "input_type": "RecoverAutonomyInput",
+          "output_type": "AutonomyGovernanceDecision",
+          "errors": [
+            {
+              "code": "E_DECIDE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DECIDE-GOVERN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_CALIBRATION_DRIFT_ACTIVE",
+              "description": "Replay ECE or drift still exceeds policy bounds.",
+              "retryable": false
+            },
+            {
+              "code": "E_DECIDE_AUTONOMY_CEILING_EXCEEDED",
+              "description": "Recovery above policy.ceiling_tier (<= A3) or into A4 requires verified HUMAN_ROOT QuorumAttestation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-DECIDE-GOVERN, policy.lattice_scope, eval_time) verifies",
+            "replay_ece_milli <= policy.max_ece_milli and replay_drift_milli <= policy.max_drift_milli"
+          ],
+          "postconditions": [
+            "Clears throttle state and emits OC-PROOF-CALIBRATION-RECOVERY ProofReceipt"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "AutonomyPolicyEnvelope": {
+          "kind": "struct",
+          "description": "Configured and maximum permitted autonomy thresholds for a 4D lattice scope.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "configured_tier": { "type": "S01::AutonomyTier", "required": true },
+            "ceiling_tier": { "type": "S01::AutonomyTier", "required": true },
+            "max_ece_milli": { "type": "uint16", "required": true },
+            "max_drift_milli": { "type": "uint16", "required": true },
+            "max_blast_radius": { "type": "S01::BlastRadiusTier", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true }
+          }
+        },
+        "AutonomyStateSnapshot": {
+          "kind": "struct",
+          "description": "Deterministic runtime autonomy state including throttle status and observed calibration metrics.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "effective_tier": { "type": "S01::AutonomyTier", "required": true },
+            "throttled": { "type": "boolean", "required": true },
+            "observed_ece_milli": { "type": "uint16", "required": true },
+            "observed_drift_milli": { "type": "uint16", "required": true },
+            "throttle_reason_code": { "type": "string | null", "required": true },
+            "updated_at_tx": { "type": "uint64", "required": true },
+            "snapshot_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "CalibrationTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for ReportCalibrationTelemetry.",
+          "fields": {
+            "policy": { "type": "AutonomyPolicyEnvelope", "required": true },
+            "observed_ece_milli": { "type": "uint16", "required": true },
+            "observed_drift_milli": { "type": "uint16", "required": true },
+            "sample_count": { "type": "uint32", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EvaluateAutonomyInput": {
+          "kind": "struct",
+          "description": "Input payload for EvaluateAutonomyPolicy.",
+          "fields": {
+            "policy": { "type": "AutonomyPolicyEnvelope", "required": true },
+            "state": { "type": "AutonomyStateSnapshot", "required": true },
+            "requested_tier": { "type": "S01::AutonomyTier", "required": true },
+            "action_blast_radius": { "type": "S01::BlastRadiusTier", "required": true },
+            "target_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RecoverAutonomyInput": {
+          "kind": "struct",
+          "description": "Input payload for RecoverAutonomyThrottle.",
+          "fields": {
+            "policy": { "type": "AutonomyPolicyEnvelope", "required": true },
+            "replay_ece_milli": { "type": "uint16", "required": true },
+            "replay_drift_milli": { "type": "uint16", "required": true },
+            "replay_artifact_digest": { "type": "S01::ContentDigest", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AutonomyGovernanceDecision": {
+          "kind": "struct",
+          "description": "Signed autonomy evaluation or recovery outcome with AUTONOMY_POLICY ProofReceipt.",
+          "fields": {
+            "allowed": { "type": "boolean", "required": true },
+            "effective_tier": { "type": "S01::AutonomyTier", "required": true },
+            "throttled": { "type": "boolean", "required": true },
+            "requires_human_signoff": { "type": "boolean", "required": true },
+            "proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "updated_state": { "type": "AutonomyStateSnapshot", "required": true }
+          }
+        },
+        "AutonomyThrottleNotice": {
+          "kind": "struct",
+          "description": "Event payload emitted when calibration drift forces an automatic autonomy downgrade.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "previous_tier": { "type": "S01::AutonomyTier", "required": true },
+            "throttled_to_tier": { "type": "S01::AutonomyTier", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "observed_ece_milli": { "type": "uint16", "required": true },
+            "observed_drift_milli": { "type": "uint16", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DECIDE-AUTONOMY-THROTTLED",
+          "name": "AutonomyThrottled",
+          "payload_type": "AutonomyThrottleNotice",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when calibration ECE/drift or circuit clamp downgrades effective autonomy tier."
+        },
+        {
+          "event_id": "OC-EVT-DECIDE-AUTONOMY-RECOVERED",
+          "name": "AutonomyRecovered",
+          "payload_type": "AutonomyGovernanceDecision",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when replay calibration passes and autonomy throttle clears."
+        }
+      ],
+      "invariants": [
+        "INV-DECIDE-006",
+        "INV-DECIDE-007",
+        "INV-DECIDE-009",
+        "INV-DECIDE-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

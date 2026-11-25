@@ -1,0 +1,173 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S12",
+  "code": "OC-LIFTER-ENGINE",
+  "name": "Semantic Lifting & Deduplication Engine",
+  "description": "Layer-2 vendor-agnostic 4-stage migration compiler decomposing layout purity into hypergraph fragments and QuarantinedEffect nodes, consolidating schemas and 3-tier SHA256/pHash/semantic deduplication clusters, inferring 4D BRLC coordinates, and lowering total personalization and model-checked workflows onto isolated S02 speculative branches.",
+  "layer": 2,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2-F11",
+    "R2-F12",
+    "R2-F13",
+    "R2-F14",
+    "R4.1",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "packages/@objectcore/migration-lifter"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S05",
+    "S10"
+  ],
+  "exports": [
+    "OC-CTR-LIFT-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "ComputeCanonicalDigest",
+        "VerifyCapability",
+        "VerifySignature",
+        "ContentDigest",
+        "CapabilityToken",
+        "PrincipalId",
+        "SignatureEnvelope",
+        "LatticeScopeDescriptor",
+        "RevocationFrontier",
+        "RootKeySet"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "AppendAssertion",
+        "SupersedeAssertion",
+        "QueryAt",
+        "NodeId",
+        "EdgeId",
+        "CanonicalMap",
+        "TxCommitHash",
+        "ValidWindow",
+        "HyperNode",
+        "HyperEdge"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "RegisterAxisPoset",
+        "AddOverrideEdge",
+        "ResolveEffectiveGraph",
+        "AxisKind",
+        "LatticeCoord",
+        "ProvenanceTrace"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "ForkBranch",
+        "DiffBranch",
+        "ResolveAndMerge",
+        "BranchId",
+        "SpeculativeBranch",
+        "ConflictKind",
+        "ConflictBundle",
+        "ResolutionAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "RegisterStateMachine",
+        "VerifyStatechartModel",
+        "MachineId",
+        "StatechartSpec",
+        "VerifiedSpecReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstantiateMachine",
+        "FSMInstanceState"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-001",
+      "symbols": [
+        "RegisterSymbolicInvariant",
+        "EvaluateSymbolicGate",
+        "SymbolicVetoInvariant"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-002",
+      "symbols": [
+        "StructuralCausalModel",
+        "ComputeCausalDecision"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRBundle",
+        "IRNodeId",
+        "IRDigest",
+        "SourceProvenance",
+        "IRSchema",
+        "IREntity",
+        "IRCompositionTree",
+        "IRCompositionNode",
+        "IRExperiencePolicy",
+        "IRWorkflow",
+        "IRRouteTable",
+        "IRAsset",
+        "IRIdentityPolicy",
+        "IRSideEffect",
+        "OpaqueFragment"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRDomainKind",
+        "IRDeltaEvent",
+        "UpgradeIRBundle"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-LIFT-001",
+    "INV-LIFT-002",
+    "INV-LIFT-003",
+    "INV-LIFT-004",
+    "INV-LIFT-005",
+    "INV-LIFT-006",
+    "INV-LIFT-007"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L2-engine-ring"
+  }
+}

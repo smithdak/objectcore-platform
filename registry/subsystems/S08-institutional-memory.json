@@ -1,0 +1,158 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S08",
+  "code": "OC-INSTITUTIONAL-MEMORY",
+  "name": "Bounded Institutional Memory, Decay Quotas & Poisoning Quarantine",
+  "description": "Layer-3 capacity- and TTL-bounded episodic and procedural institutional memory substrate combining fixed-point causal-decay retention scoring, envelope-encrypted cryptographic erasure (crypto-erasure), provenance-pinned writes gated by S05 symbolic invariants, S03-governed contradiction/poisoning quarantine, and bounded deterministic retrieval.",
+  "layer": 3,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.5",
+    "R1.3",
+    "R4.1"
+  ],
+  "spec_doc": "spec/08-bounded-institutional-memory.md",
+  "owned_target_packages": [
+    "packages/@objectcore/memory-ledger"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S05"
+  ],
+  "exports": [
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ComputeCanonicalDigest",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "QuorumSignatureEntry",
+        "QuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "AppendAssertion",
+        "SupersedeAssertion",
+        "QueryAt"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+          "symbols": [
+        "InstanceId",
+        "TransitionReceipt",
+        "RequestTransitionInput",
+        "InstantiateMachineRequest",
+        "InstantiateMachine",
+        "RequestTransition"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-001",
+      "symbols": [
+        "SymbolicLogicDialect",
+        "SymbolicVetoInvariant",
+        "CandidateAction",
+        "SymbolicGateInput",
+        "SymbolicActionVerdict",
+        "SymbolicGateResult",
+        "EvaluateSymbolicGate"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-002",
+      "symbols": [
+        "CausalVariableRole",
+        "CausalVariable",
+        "StructuralCausalModel",
+        "ContextVector"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-MEM-001",
+    "INV-MEM-002",
+    "INV-MEM-003",
+    "INV-MEM-004",
+    "INV-MEM-005",
+    "INV-MEM-006",
+    "INV-MEM-007",
+    "INV-MEM-008"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

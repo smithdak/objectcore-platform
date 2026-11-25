@@ -1,0 +1,149 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S21",
+  "code": "OC-TCB-GOVERNANCE",
+  "name": "Minimal Human TCB Principals & Constitutional Governance Primitives",
+  "description": "Layer-3 constitutional governance hub defining M-of-N HUMAN_ROOT PrincipalRole bindings, ConstitutionalPolicyContract, formal fixed-point AutonomyBudget evaluation, proof-bound ApprovalRequest construction (with proposer_principal_id for S09 Separation of Duties), single-principal emergency freeze, and canonical acyclic OutcomeTelemetryEvent emission.",
+  "layer": 3,
+  "milestone": "M4",
+  "requirement_refs": [
+    "R3.2",
+    "R3-F03",
+    "R3-F04",
+    "R4.1"
+  ],
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "owned_target_packages": [
+    "packages/@objectcore/company-primitives"
+  ],
+  "dependencies": [
+    "S01",
+    "S03",
+    "S04",
+    "S08"
+  ],
+  "exports": [
+    "OC-CTR-GOV-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "PreservedExtensionBag",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "VerifySignatureInput",
+        "SignatureVerificationResult",
+        "VerifyCapabilityInput",
+        "CapabilityVerificationResult",
+        "VerifyProofReceiptInput",
+        "ProofVerificationResult",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "VerifyQuorumInput",
+        "QuorumVerificationResult",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstanceId",
+        "VerifyTransitionChainRequest",
+        "ChainVerificationResult",
+        "VerifyTransitionChain"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "CounterexampleWitness"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ParityWitness",
+        "ProofBundleVerificationResult"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-001",
+      "symbols": [
+        "MemoryClass",
+        "MemoryEntryStatus",
+        "MemoryQuotaPolicy",
+        "GetQuotaTelemetryRequest",
+        "QuotaUtilizationReport",
+        "GetQuotaTelemetry"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-002",
+      "symbols": [
+        "MemoryId"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-GOV-001",
+    "INV-GOV-002",
+    "INV-GOV-003",
+    "INV-GOV-004",
+    "INV-GOV-005",
+    "INV-GOV-006",
+    "INV-GOV-007",
+    "INV-GOV-008"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

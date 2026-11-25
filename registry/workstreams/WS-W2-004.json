@@ -1,0 +1,36 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W2-004",
+  "title": "S10 Canonical Ingestion IR Implementation",
+  "description": "Implements content-addressed 8-domain IRBundle algebraic schema and bidirectional evolution Codecs in packages/@objectcore/canonical-ir.",
+  "wave": 2,
+  "owner_subsystem": "S10",
+  "owned_paths": [
+    "packages/@objectcore/canonical-ir"
+  ],
+  "depends_on": [
+    "OC-WS-W0-004"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-004"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-004"
+  ],
+  "contracts_produced": [
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002"
+  ],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-IR-CONTRACTS",
+    "harness_path": "contracts/@objectcore/ir-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-IR-001",
+      "OC-CTR-IR-002"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-002"
+}

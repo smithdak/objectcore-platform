@@ -1,0 +1,1152 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C10",
+  "owner_subsystem": "S10",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-IR-001",
+      "title": "Canonical IRBundle & 8-Domain Algebraic Ingestion Schema",
+      "owner_subsystem": "S10",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Self-contained Layer-1 content-addressed algebraic intermediate representation covering all 8 DXP migration domains (schemas/content, purity-tagged layout compositions, total-function personalization ASTs, workflows with in-flight state, routing/redirect lattices, sha256/phash media assets, RBAC/ABAC/OIDC identity policies, and behavioral side-effect descriptors) with zero vendor-specific types.",
+      "operations": [
+        {
+          "name": "ComputeIRBundleHash",
+          "description": "Deterministically sorts all 8 domains of an IRBundle, serializes via OC-CANON-CBOR-v1, and computes the length-delimited domain-separated Merkle root digest.",
+          "capability_required": "public-pure",
+          "input_type": "ComputeIRBundleHashInput",
+          "output_type": "IRDigest",
+          "errors": [
+            {
+              "code": "E_IR_CANONICAL_ENCODING_FAILED",
+              "description": "IRBundle contains non-NFC strings, non-finite floats, or duplicate map keys.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "All strings in bundle conform to UTF-8 NFC normalization and all floats are finite",
+            "alg equals blake3-256 or sha2-256"
+          ],
+          "postconditions": [
+            "Returns IRDigest with domain equal to ir-bundle matching S01 OC-CANON-CBOR-v1 preimage layout",
+            "Output digest is invariant under input array or map ordering prior to canonical sort"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "ValidateIRBundle",
+          "description": "Validates structural, cryptographic, purity, decision-tree totality, workflow reachability, route non-ambiguity, asset integrity, and secret-free invariants INV-IR-001 through INV-IR-010.",
+          "capability_required": "public-pure",
+          "input_type": "ValidateIRBundleInput",
+          "output_type": "IRValidationReport",
+          "errors": [
+            {
+              "code": "E_IR_CANONICAL_ENCODING_FAILED",
+              "description": "IRBundle contains non-NFC strings, non-finite floats, duplicate map keys, or unescaped keys under reserved __oc_codec_v prefix in unknown_extensions.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_DIGEST_MISMATCH",
+              "description": "Recomputed canonical bundle_hash differs from IRBundle.bundle_hash.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_DANGLING_REF_UNDECLARED",
+              "description": "One or more IRNodeId references do not resolve and are absent from dangling_refs.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_POLICY_NOT_TOTAL",
+              "description": "IRExperiencePolicy lacks a total decision tree or non-null default_action.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_WORKFLOW_ORPHAN_STATE",
+              "description": "IRWorkflow references an unknown initial_state_id, transition endpoint, or in-flight state.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_ROUTE_AMBIGUOUS",
+              "description": "IRRouteTable contains conflicting equal-rank entries without deterministic tiebreak.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_ROUTE_REDIRECT_CYCLE",
+              "description": "IRRouteTable redirect graph contains a directed cycle.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_PURITY_INVARIANT_VIOLATED",
+              "description": "IRCompositionNode violates purity vs residual_template_ast_or_markup presence rule.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_ASSET_DIGEST_INVALID",
+              "description": "IRAsset sha256_hex fails format or blob digest verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_FOCAL_RECT_OUT_OF_BOUNDS",
+              "description": "IRAsset focal_rect coordinates fall outside normalized bounds (0 <= x_norm, y_norm <= 1, 0 < width_norm, height_norm <= 1, x_norm + width_norm <= 1, y_norm + height_norm <= 1).",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_SECRET_LEAK_DETECTED",
+              "description": "IRIdentityPolicy or IRSideEffect contains raw credentials, private keys, or secret material.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "bundle is structurally decoded into canonical IRBundle AST"
+          ],
+          "postconditions": [
+            "valid equals true iff zero blocking violations occur across INV-IR-001 through INV-IR-010 and unknown_extensions reserves __oc_codec_v prefix",
+            "Every violation records exact error_code, domain, and offending IRNodeId when applicable"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "CheckReferentialClosure",
+          "description": "Audits every IRNodeId reference across all 8 domains verifying internal resolution or explicit declaration in dangling_refs.",
+          "capability_required": "public-pure",
+          "input_type": "IRBundle",
+          "output_type": "ClosureAuditResult",
+          "errors": [
+            {
+              "code": "E_IR_DANGLING_REF_UNDECLARED",
+              "description": "Unresolved IRNodeId reference detected without corresponding DanglingExternalRef entry.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "bundle contains sorted domain arrays and dangling_refs manifest"
+          ],
+          "postconditions": [
+            "closed equals true iff unresolved_ids is empty"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "IRHashAlg": {
+          "kind": "enum",
+          "description": "Supported canonical hash algorithms structurally aligned with S01.",
+          "variants": ["blake3-256", "sha2-256"]
+        },
+        "IRDigestDomain": {
+          "kind": "enum",
+          "description": "Domain separation tags matching S01 ir-bundle preimage semantics.",
+          "variants": ["ir-bundle", "ir-trace", "ir-blob"]
+        },
+        "IRDigest": {
+          "kind": "struct",
+          "description": "Self-contained length-delimited cryptographic digest structurally isomorphic to S01 ContentDigest.",
+          "fields": {
+            "alg": { "type": "IRHashAlg", "required": true },
+            "domain": { "type": "IRDigestDomain", "required": true },
+            "digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "IRNodeId": {
+          "kind": "primitive",
+          "description": "Deterministic content-derived IR node identifier (oc:ir:<domain_slug>:<32hex>).",
+          "base_type": "string"
+        },
+        "SemVer": {
+          "kind": "primitive",
+          "description": "Semantic version string MAJOR.MINOR.PATCH.",
+          "base_type": "string"
+        },
+        "LocaleTag": {
+          "kind": "primitive",
+          "description": "Canonical BCP-47 locale tag.",
+          "base_type": "string"
+        },
+        "IRFidelityTier": {
+          "kind": "enum",
+          "description": "Extraction fidelity classification declared by source adapters.",
+          "variants": ["full_ast", "api_projection", "crawl_assisted"]
+        },
+        "TimestampUTC": {
+          "kind": "struct",
+          "description": "Canonical UTC timestamp with ISO-8601 string and int64 epoch milliseconds.",
+          "fields": {
+            "iso8601_utc": { "type": "string", "required": true },
+            "epoch_ms": { "type": "int64", "required": true }
+          }
+        },
+        "IRCanonicalValue": {
+          "kind": "primitive",
+          "description": "Canonical NFC-normalized JSON/CBOR value AST.",
+          "base_type": "canonical-ast"
+        },
+        "IRUnknownFieldBag": {
+          "kind": "alias",
+          "description": "Forward-compatible map preserving unknown fields and extension payloads across minor and major codecs.",
+          "base_type": "Map<string, IRCanonicalValue>"
+        },
+        "BlobStorageScheme": {
+          "kind": "enum",
+          "description": "Content-addressed storage reference mode for large media and opaque fragments.",
+          "variants": ["cas-blob", "inline-b64"]
+        },
+        "BlobRef": {
+          "kind": "struct",
+          "description": "Digest-pinned reference to binary asset or raw fragment payload.",
+          "fields": {
+            "blob_id": { "type": "string", "required": true },
+            "content_digest": { "type": "IRDigest", "required": true },
+            "byte_length": { "type": "uint64", "required": true },
+            "media_type": { "type": "string", "required": true },
+            "storage_scheme": { "type": "BlobStorageScheme", "required": true }
+          }
+        },
+        "SourceProvenance": {
+          "kind": "struct",
+          "description": "Quarantine record isolating opaque source system identifiers and locators from core typed IR domains.",
+          "fields": {
+            "source_system_kind": { "type": "string", "required": true },
+            "source_locator": { "type": "string", "required": true },
+            "source_revision": { "type": "string | null", "required": true },
+            "source_hash": { "type": "IRDigest", "required": true },
+            "extracted_at": { "type": "TimestampUTC", "required": true },
+            "fidelity_tier": { "type": "IRFidelityTier", "required": true },
+            "confidence_score": { "type": "float64", "required": true },
+            "extraction_notes": { "type": "string[]", "required": true }
+          }
+        },
+        "DanglingRefSeverity": {
+          "kind": "enum",
+          "description": "Severity classification for declared unresolved external source references.",
+          "variants": ["WARN", "BLOCKING"]
+        },
+        "DanglingExternalRef": {
+          "kind": "struct",
+          "description": "Explicitly recorded broken or out-of-scope reference preserving partial-export honesty.",
+          "fields": {
+            "referencing_node_id": { "type": "IRNodeId", "required": true },
+            "referencing_field": { "type": "string", "required": true },
+            "missing_target_id": { "type": "IRNodeId", "required": true },
+            "source_locator_hint": { "type": "string", "required": true },
+            "severity": { "type": "DanglingRefSeverity", "required": true }
+          }
+        },
+        "IRRefinementPredicate": {
+          "kind": "struct",
+          "description": "Pure decidable field constraint (regex, range, enum membership, or length bound).",
+          "fields": {
+            "predicate_kind": { "type": "string", "required": true },
+            "expression": { "type": "string", "required": true },
+            "error_message": { "type": "string | null", "required": true }
+          }
+        },
+        "IRFieldType": {
+          "kind": "union",
+          "description": "Algebraic field type sum covering Primitive, Product, Sum, Collection, Refinement, and UnknownType.",
+          "variants": ["Primitive", "Product", "Sum", "Collection", "Refinement", "UnknownType"]
+        },
+        "RefinementFieldType": {
+          "kind": "struct",
+          "description": "Payload schema for the IRFieldType Refinement variant binding a base IRFieldType to pure decidable predicates.",
+          "fields": {
+            "base": { "type": "IRFieldType", "required": true },
+            "predicates": { "type": "IRRefinementPredicate[]", "required": true }
+          }
+        },
+        "IRFieldSpec": {
+          "kind": "struct",
+          "description": "Typed schema field specification with localization and shared-fallback semantics.",
+          "fields": {
+            "field_name": { "type": "string", "required": true },
+            "field_type": { "type": "IRFieldType", "required": true },
+            "required": { "type": "boolean", "required": true },
+            "localized": { "type": "boolean", "required": true },
+            "shared_across_versions": { "type": "boolean", "required": true },
+            "default_value": { "type": "IRCanonicalValue | null", "required": true },
+            "deprecation_note": { "type": "string | null", "required": true }
+          }
+        },
+        "IRSchema": {
+          "kind": "struct",
+          "description": "Domain 1 canonical content/component schema with inheritance and composition mixins.",
+          "extensible": true,
+          "fields": {
+            "schema_id": { "type": "IRNodeId", "required": true },
+            "logical_name": { "type": "string", "required": true },
+            "version": { "type": "SemVer", "required": true },
+            "inheritance_parent_ids": { "type": "IRNodeId[]", "required": true },
+            "composition_mixin_ids": { "type": "IRNodeId[]", "required": true },
+            "fields": { "type": "IRFieldSpec[]", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "IREntity": {
+          "kind": "struct",
+          "description": "Domain 1 canonical content item storing shared and localized field maps.",
+          "extensible": true,
+          "fields": {
+            "entity_id": { "type": "IRNodeId", "required": true },
+            "schema_id": { "type": "IRNodeId", "required": true },
+            "canonical_slug": { "type": "string", "required": true },
+            "version_id": { "type": "string", "required": true },
+            "lifecycle_state_ref": { "type": "string", "required": true },
+            "is_fallback_shared": { "type": "boolean", "required": true },
+            "localized_fields": { "type": "Map<LocaleTag, Map<string, IRCanonicalValue>>", "required": true },
+            "shared_fields": { "type": "Map<string, IRCanonicalValue>", "required": true },
+            "parent_entity_id": { "type": "IRNodeId | null", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "IRPurityTag": {
+          "kind": "enum",
+          "description": "Mandatory layout composition purity classification.",
+          "variants": ["pure_data", "hybrid", "opaque_imperative"]
+        },
+        "ComponentSignature": {
+          "kind": "struct",
+          "description": "Vendor-neutral declarative component intent descriptor.",
+          "fields": {
+            "component_name": { "type": "string", "required": true },
+            "intent_category": { "type": "string", "required": true },
+            "prop_schema_ref": { "type": "IRNodeId | null", "required": true }
+          }
+        },
+        "IRTypedValue": {
+          "kind": "struct",
+          "description": "Typed property value attached to an IRCompositionNode.",
+          "fields": {
+            "value_type": { "type": "string", "required": true },
+            "value": { "type": "IRCanonicalValue", "required": true }
+          }
+        },
+        "IRDataBinding": {
+          "kind": "struct",
+          "description": "Declarative binding between component property and IREntity field.",
+          "fields": {
+            "target_prop": { "type": "string", "required": true },
+            "source_entity_id": { "type": "IRNodeId | null", "required": true },
+            "source_field_path": { "type": "string", "required": true },
+            "transform_expr": { "type": "string | null", "required": true }
+          }
+        },
+        "OpaqueFragment": {
+          "kind": "struct",
+          "description": "Quarantined imperative template, controller, or markup residual preserved losslessly with extracted free variables and side-effect markers.",
+          "fields": {
+            "fragment_hash": { "type": "IRDigest", "required": true },
+            "media_type": { "type": "string", "required": true },
+            "source_dialect_hint": { "type": "string", "required": true },
+            "raw_payload_ref": { "type": "BlobRef", "required": true },
+            "extracted_free_variables": { "type": "string[]", "required": true },
+            "side_effect_markers": { "type": "string[]", "required": true },
+            "liftable_confidence": { "type": "float64", "required": true }
+          }
+        },
+        "IRCompositionNode": {
+          "kind": "struct",
+          "description": "Domain 2 purity-tagged layout composition node inside a named slot.",
+          "extensible": true,
+          "fields": {
+            "node_id": { "type": "IRNodeId", "required": true },
+            "slot_name": { "type": "string", "required": true },
+            "order_index": { "type": "uint32", "required": true },
+            "component_intent": { "type": "ComponentSignature", "required": true },
+            "props": { "type": "Map<string, IRTypedValue>", "required": true },
+            "data_bindings": { "type": "IRDataBinding[]", "required": true },
+            "purity": { "type": "IRPurityTag", "required": true },
+            "residual_template_ast_or_markup": { "type": "OpaqueFragment | null", "required": true },
+            "children": { "type": "IRCompositionNode[]", "required": true },
+            "personalization_policy_ref": { "type": "IRNodeId | null", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "IRCompositionTree": {
+          "kind": "struct",
+          "description": "Domain 2 root slot composition tree bound to an IREntity and locale.",
+          "fields": {
+            "tree_id": { "type": "IRNodeId", "required": true },
+            "target_entity_id": { "type": "IRNodeId", "required": true },
+            "scope_locale": { "type": "LocaleTag", "required": true },
+            "channel_hint": { "type": "string", "required": true },
+            "root_slots": { "type": "Map<string, IRCompositionNode[]>", "required": true }
+          }
+        },
+        "PolicyScopeRef": {
+          "kind": "struct",
+          "description": "Target entity, composition node, or slot targeted by an IRExperiencePolicy.",
+          "fields": {
+            "scope_kind": { "type": "string", "required": true },
+            "target_node_id": { "type": "IRNodeId", "required": true },
+            "slot_name": { "type": "string | null", "required": true }
+          }
+        },
+        "IRPredicate": {
+          "kind": "union",
+          "description": "Bounded boolean personalization predicate AST including OpaquePredicate fallback.",
+          "variants": ["And", "Or", "Not", "ContextCompare", "AudienceSegmentRef", "GeoFence", "TemporalWindow", "OpaquePredicate"]
+        },
+        "OpaquePredicate": {
+          "kind": "struct",
+          "description": "Quarantined opaque personalization predicate carrying a mandatory deterministic fallback_result for INV-IR-005 totality.",
+          "fields": {
+            "predicate_id": { "type": "IRNodeId", "required": true },
+            "fragment_ref": { "type": "OpaqueFragment", "required": true },
+            "fallback_result": { "type": "boolean", "required": true },
+            "eval_timeout_ms": { "type": "uint32", "required": true }
+          }
+        },
+        "ExperienceAction": {
+          "kind": "union",
+          "description": "Pure experience policy outcome action.",
+          "variants": ["RenderVariant", "HideNode", "RedirectAction", "SetContextAttribute", "CompositeAction", "NoOp"]
+        },
+        "IRDecisionTree": {
+          "kind": "union",
+          "description": "Finite total binary decision tree terminating at LeafNode actions.",
+          "variants": ["BranchNode", "LeafNode"]
+        },
+        "BranchNode": {
+          "kind": "struct",
+          "description": "Internal binary decision node evaluating a total IRPredicate over request context.",
+          "fields": {
+            "node_id": { "type": "string", "required": true },
+            "predicate": { "type": "IRPredicate", "required": true },
+            "on_true": { "type": "IRDecisionTree", "required": true },
+            "on_false": { "type": "IRDecisionTree", "required": true }
+          }
+        },
+        "LeafNode": {
+          "kind": "struct",
+          "description": "Terminal decision-tree leaf emitting a pure ExperienceAction.",
+          "fields": {
+            "node_id": { "type": "string", "required": true },
+            "action": { "type": "ExperienceAction", "required": true },
+            "priority": { "type": "uint32", "required": true }
+          }
+        },
+        "PolicyEvalMode": {
+          "kind": "enum",
+          "description": "Deterministic policy rule evaluation semantics.",
+          "variants": ["first_match", "priority_lattice"]
+        },
+        "IRExperiencePolicy": {
+          "kind": "struct",
+          "description": "Domain 3 total-function personalization policy AST with mandatory default_action.",
+          "extensible": true,
+          "fields": {
+            "policy_id": { "type": "IRNodeId", "required": true },
+            "target_scope": { "type": "PolicyScopeRef", "required": true },
+            "evaluation_mode": { "type": "PolicyEvalMode", "required": true },
+            "decision_tree": { "type": "IRDecisionTree", "required": true },
+            "default_action": { "type": "ExperienceAction", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "IRWorkflowState": {
+          "kind": "struct",
+          "description": "Workflow state descriptor indicating terminal and published equivalence.",
+          "fields": {
+            "state_id": { "type": "IRNodeId", "required": true },
+            "name": { "type": "string", "required": true },
+            "is_terminal": { "type": "boolean", "required": true },
+            "is_published_equivalent": { "type": "boolean", "required": true },
+            "auto_actions": { "type": "IRNodeId[]", "required": true }
+          }
+        },
+        "IRWorkflowTransition": {
+          "kind": "struct",
+          "description": "Guarded workflow transition edge with role and side-effect bindings.",
+          "fields": {
+            "transition_id": { "type": "IRNodeId", "required": true },
+            "from_state_id": { "type": "IRNodeId", "required": true },
+            "to_state_id": { "type": "IRNodeId", "required": true },
+            "trigger_name": { "type": "string", "required": true },
+            "allowed_role_ids": { "type": "IRNodeId[]", "required": true },
+            "guard_predicates": { "type": "IRPredicate[]", "required": true },
+            "side_effect_refs": { "type": "IRNodeId[]", "required": true },
+            "requires_comment": { "type": "boolean", "required": true }
+          }
+        },
+        "IRInFlightWorkflowSnapshot": {
+          "kind": "struct",
+          "description": "Captured in-flight workflow instance state preserving pending approvals and revision.",
+          "fields": {
+            "instance_id": { "type": "string", "required": true },
+            "target_entity_id": { "type": "IRNodeId", "required": true },
+            "entity_revision": { "type": "string", "required": true },
+            "current_state_id": { "type": "IRNodeId", "required": true },
+            "entered_at": { "type": "TimestampUTC", "required": true },
+            "assigned_principal_refs": { "type": "string[]", "required": true },
+            "pending_approvals": { "type": "uint32", "required": true },
+            "payload_digest": { "type": "IRDigest", "required": true }
+          }
+        },
+        "IRWorkflow": {
+          "kind": "struct",
+          "description": "Domain 4 canonical workflow graph and active in-flight instances.",
+          "extensible": true,
+          "fields": {
+            "workflow_id": { "type": "IRNodeId", "required": true },
+            "name": { "type": "string", "required": true },
+            "initial_state_id": { "type": "IRNodeId", "required": true },
+            "states": { "type": "IRWorkflowState[]", "required": true },
+            "transitions": { "type": "IRWorkflowTransition[]", "required": true },
+            "in_flight_instances": { "type": "IRInFlightWorkflowSnapshot[]", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "RouteDisposition": {
+          "kind": "enum",
+          "description": "Canonical HTTP disposition of a route entry.",
+          "variants": ["Serve200", "Redirect3xx", "Gone410", "CustomStatus"]
+        },
+        "RouteSpecificityTuple": {
+          "kind": "struct",
+          "description": "Deterministic route matching specificity rank tuple.",
+          "fields": {
+            "exact_literal_segs": { "type": "uint16", "required": true },
+            "param_segs": { "type": "uint16", "required": true },
+            "wildcard_segs": { "type": "uint16", "required": true }
+          }
+        },
+        "IRHostBinding": {
+          "kind": "struct",
+          "description": "Site host binding declaring default locale and root entity.",
+          "fields": {
+            "host_pattern": { "type": "string", "required": true },
+            "scheme": { "type": "https | http", "required": true },
+            "port": { "type": "uint16 | null", "required": true },
+            "default_locale": { "type": "LocaleTag", "required": true },
+            "root_entity_id": { "type": "IRNodeId | null", "required": true },
+            "site_key": { "type": "string", "required": true }
+          }
+        },
+        "IRRouteEntry": {
+          "kind": "struct",
+          "description": "Deterministic route, redirect, canonical URL, and hreflang mapping entry.",
+          "fields": {
+            "route_id": { "type": "IRNodeId", "required": true },
+            "host_pattern": { "type": "string", "required": true },
+            "path_pattern": { "type": "string", "required": true },
+            "query_matchers": { "type": "Map<string, string>", "required": true },
+            "locale": { "type": "LocaleTag | null", "required": true },
+            "precedence_rank": { "type": "uint32", "required": true },
+            "specificity_tuple": { "type": "RouteSpecificityTuple", "required": true },
+            "disposition": { "type": "RouteDisposition", "required": true },
+            "target_entity_id": { "type": "IRNodeId | null", "required": true },
+            "redirect_target_url": { "type": "string | null", "required": true },
+            "status_code": { "type": "uint16", "required": true },
+            "canonical_url": { "type": "string | null", "required": true },
+            "hreflang_alternates": { "type": "Map<LocaleTag, string>", "required": true },
+            "preserve_query_string": { "type": "boolean", "required": true }
+          }
+        },
+        "IRRouteTable": {
+          "kind": "struct",
+          "description": "Domain 5 totally ordered host bindings and route precedence table.",
+          "extensible": true,
+          "fields": {
+            "table_id": { "type": "IRNodeId", "required": true },
+            "host_bindings": { "type": "IRHostBinding[]", "required": true },
+            "entries": { "type": "IRRouteEntry[]", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "FocalRect": {
+          "kind": "struct",
+          "description": "Normalized unit crop focal rectangle satisfying 0 <= x_norm, y_norm <= 1, 0 < width_norm, height_norm <= 1, x_norm + width_norm <= 1, and y_norm + height_norm <= 1.",
+          "fields": {
+            "x_norm": { "type": "float64", "required": true },
+            "y_norm": { "type": "float64", "required": true },
+            "width_norm": { "type": "float64", "required": true },
+            "height_norm": { "type": "float64", "required": true }
+          }
+        },
+        "AssetLocaleMeta": {
+          "kind": "struct",
+          "description": "Localized media accessibility and attribution metadata.",
+          "fields": {
+            "alt_text": { "type": "string | null", "required": true },
+            "title": { "type": "string | null", "required": true },
+            "caption": { "type": "string | null", "required": true },
+            "copyright": { "type": "string | null", "required": true }
+          }
+        },
+        "AssetUsageEdge": {
+          "kind": "struct",
+          "description": "Back-reference edge linking media asset to referencing IR nodes.",
+          "fields": {
+            "source_node_id": { "type": "IRNodeId", "required": true },
+            "field_path": { "type": "string", "required": true },
+            "crop_preset": { "type": "string | null", "required": true }
+          }
+        },
+        "IRAsset": {
+          "kind": "struct",
+          "description": "Domain 6 content-addressed media asset with SHA-256 and 64-bit DCT perceptual hash.",
+          "extensible": true,
+          "fields": {
+            "asset_id": { "type": "IRNodeId", "required": true },
+            "sha256_hex": { "type": "string", "required": true },
+            "phash_hex": { "type": "string | null", "required": true },
+            "byte_length": { "type": "uint64", "required": true },
+            "mime_type": { "type": "string", "required": true },
+            "filename": { "type": "string", "required": true },
+            "width_px": { "type": "uint32 | null", "required": true },
+            "height_px": { "type": "uint32 | null", "required": true },
+            "duration_ms": { "type": "uint64 | null", "required": true },
+            "focal_rect": { "type": "FocalRect | null", "required": true },
+            "localized_metadata": { "type": "Map<LocaleTag, AssetLocaleMeta>", "required": true },
+            "content_blob_ref": { "type": "BlobRef", "required": true },
+            "usage_edges": { "type": "AssetUsageEdge[]", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "SubjectKind": {
+          "kind": "enum",
+          "description": "Authorization principal subject classification.",
+          "variants": ["role", "group", "claim_principal"]
+        },
+        "CapabilityClassHint": {
+          "kind": "enum",
+          "description": "Suggested ObjectCore capability tier for OIDC claim mapping.",
+          "variants": ["read_author", "reviewer", "publisher", "admin_restricted"]
+        },
+        "OIDCMappingDescriptor": {
+          "kind": "struct",
+          "description": "Secret-free OIDC claim mapping descriptor.",
+          "fields": {
+            "issuer_hint": { "type": "string | null", "required": true },
+            "claim_key": { "type": "string", "required": true },
+            "claim_values": { "type": "string[]", "required": true },
+            "suggested_capability_class": { "type": "CapabilityClassHint", "required": true }
+          }
+        },
+        "IRABACAction": {
+          "kind": "enum",
+          "description": "Normalized RBAC/ABAC resource actions.",
+          "variants": ["read", "create", "update", "delete", "publish", "admin"]
+        },
+        "IRABACRule": {
+          "kind": "struct",
+          "description": "Explicit allow or deny access rule with optional predicate condition.",
+          "fields": {
+            "resource_selector": { "type": "string", "required": true },
+            "allowed_actions": { "type": "IRABACAction[]", "required": true },
+            "condition": { "type": "IRPredicate | null", "required": true },
+            "effect": { "type": "allow | deny", "required": true }
+          }
+        },
+        "IRIdentityPolicy": {
+          "kind": "struct",
+          "description": "Domain 7 secret-free RBAC/ABAC and OIDC identity policy.",
+          "extensible": true,
+          "fields": {
+            "policy_id": { "type": "IRNodeId", "required": true },
+            "subject_kind": { "type": "SubjectKind", "required": true },
+            "external_role_name": { "type": "string", "required": true },
+            "oidc_mapping": { "type": "OIDCMappingDescriptor | null", "required": true },
+            "abac_rules": { "type": "IRABACRule[]", "required": true },
+            "privilege_scope_summary": { "type": "string", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "SideEffectKind": {
+          "kind": "enum",
+          "description": "Classification of behavioral external side effects.",
+          "variants": ["form_submission", "search_index", "webhook", "external_api", "scheduled_job", "auth_callback"]
+        },
+        "PIIClassification": {
+          "kind": "enum",
+          "description": "Privacy sensitivity classification for side-effect payloads.",
+          "variants": ["none", "low_pseudonymous", "moderate_contact", "high_regulated"]
+        },
+        "IdempotencyHint": {
+          "kind": "enum",
+          "description": "Probe safety classification preventing unintended source mutations.",
+          "variants": ["read_only_probe", "side_effecting_sandbox_only", "non_probing"]
+        },
+        "EndpointDescriptor": {
+          "kind": "struct",
+          "description": "Normalized HTTP/RPC side-effect endpoint descriptor.",
+          "fields": {
+            "method": { "type": "string", "required": true },
+            "target_url_or_path": { "type": "string", "required": true },
+            "auth_mode": { "type": "string", "required": true }
+          }
+        },
+        "IRSearchIndexSpec": {
+          "kind": "struct",
+          "description": "Normalized search index schema, facets, boost weights, and synonym sets.",
+          "fields": {
+            "index_name": { "type": "string", "required": true },
+            "analyzer_kind": { "type": "string", "required": true },
+            "tokenized_fields": { "type": "string[]", "required": true },
+            "facet_fields": { "type": "string[]", "required": true },
+            "boost_weights": { "type": "Map<string, float64>", "required": true },
+            "synonym_sets": { "type": "Map<string, string[]>", "required": true }
+          }
+        },
+        "IRFormSpec": {
+          "kind": "struct",
+          "description": "Normalized interactive form fields, validation predicates, and submit actions.",
+          "fields": {
+            "form_id": { "type": "string", "required": true },
+            "fields": { "type": "IRFieldSpec[]", "required": true },
+            "validation_rules": { "type": "IRRefinementPredicate[]", "required": true },
+            "submit_actions": { "type": "string[]", "required": true },
+            "anti_spam_kind": { "type": "string | null", "required": true }
+          }
+        },
+        "IRSideEffect": {
+          "kind": "struct",
+          "description": "Domain 8 behavioral side-effect descriptor with PII and probe-safety tags.",
+          "extensible": true,
+          "fields": {
+            "effect_id": { "type": "IRNodeId", "required": true },
+            "kind": { "type": "SideEffectKind", "required": true },
+            "name": { "type": "string", "required": true },
+            "trigger_binding": { "type": "string", "required": true },
+            "endpoint_descriptor": { "type": "EndpointDescriptor", "required": true },
+            "search_schema": { "type": "IRSearchIndexSpec | null", "required": true },
+            "form_schema": { "type": "IRFormSpec | null", "required": true },
+            "pii_classification": { "type": "PIIClassification", "required": true },
+            "idempotency_hint": { "type": "IdempotencyHint", "required": true },
+            "quarantined_opaque": { "type": "OpaqueFragment | null", "required": true },
+            "unknown_fields": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "IRBundle": {
+          "kind": "struct",
+          "description": "Canonical root ingestion container uniting all 8 algebraic domains, provenance index, dangling references, and forward-compatible extensions.",
+          "extensible": true,
+          "fields": {
+            "bundle_hash": { "type": "IRDigest", "required": true },
+            "ir_version": { "type": "SemVer", "required": true },
+            "adapter_id": { "type": "string", "required": true },
+            "snapshot_epoch": { "type": "TimestampUTC", "required": true },
+            "fidelity_tier": { "type": "IRFidelityTier", "required": true },
+            "schemas": { "type": "IRSchema[]", "required": true },
+            "entities": { "type": "IREntity[]", "required": true },
+            "compositions": { "type": "IRCompositionTree[]", "required": true },
+            "experience_policies": { "type": "IRExperiencePolicy[]", "required": true },
+            "workflows": { "type": "IRWorkflow[]", "required": true },
+            "routes": { "type": "IRRouteTable", "required": true },
+            "assets": { "type": "IRAsset[]", "required": true },
+            "identity_policies": { "type": "IRIdentityPolicy[]", "required": true },
+            "side_effects": { "type": "IRSideEffect[]", "required": true },
+            "provenance_index": { "type": "Map<IRNodeId, SourceProvenance>", "required": true },
+            "dangling_refs": { "type": "DanglingExternalRef[]", "required": true },
+            "unknown_extensions": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "ComputeIRBundleHashInput": {
+          "kind": "struct",
+          "description": "Input payload for ComputeIRBundleHash.",
+          "fields": {
+            "alg": { "type": "IRHashAlg", "required": true },
+            "bundle": { "type": "IRBundle", "required": true }
+          }
+        },
+        "ValidateIRBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for ValidateIRBundle.",
+          "fields": {
+            "bundle": { "type": "IRBundle", "required": true },
+            "strict_dangling_blocking": { "type": "boolean", "required": true }
+          }
+        },
+        "IRValidationViolation": {
+          "kind": "struct",
+          "description": "Structured validation failure record.",
+          "fields": {
+            "error_code": { "type": "string", "required": true },
+            "node_id": { "type": "IRNodeId | null", "required": true },
+            "domain": { "type": "string", "required": true },
+            "message": { "type": "string", "required": true }
+          }
+        },
+        "IRValidationReport": {
+          "kind": "struct",
+          "description": "Deterministic validation report emitted by ValidateIRBundle.",
+          "fields": {
+            "valid": { "type": "boolean", "required": true },
+            "bundle_hash": { "type": "IRDigest", "required": true },
+            "violations": { "type": "IRValidationViolation[]", "required": true },
+            "warnings": { "type": "string[]", "required": true }
+          }
+        },
+        "ClosureAuditResult": {
+          "kind": "struct",
+          "description": "Referential closure audit output.",
+          "fields": {
+            "closed": { "type": "boolean", "required": true },
+            "unresolved_ids": { "type": "IRNodeId[]", "required": true },
+            "declared_dangling_count": { "type": "uint32", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-IR-BUNDLE-VALIDATED",
+          "name": "IRBundleValidated",
+          "payload_type": "IRValidationReport",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted after deterministic validation of a canonical IRBundle."
+        }
+      ],
+      "invariants": [
+        "INV-IR-001",
+        "INV-IR-003",
+        "INV-IR-004",
+        "INV-IR-005",
+        "INV-IR-006",
+        "INV-IR-007",
+        "INV-IR-008",
+        "INV-IR-009",
+        "INV-IR-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-IR-002",
+      "title": "IRBehavioralTraceBundle, IRDeltaEvent & Bidirectional Evolution Codecs",
+      "owner_subsystem": "S10",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Canonical live behavioral baseline bundle (HTTP/DOM/semantic/persona/synthetic-probe digests), incremental IRDeltaEvent schema for acyclic CDC lifting and cutover, and bidirectional major-version evolution Codec<V_n, V_{n+1}> operations.",
+      "operations": [
+        {
+          "name": "ComputeBehavioralTraceHash",
+          "description": "Computes the canonical domain-separated digest over an IRBehavioralTraceBundle under OC-CANON-CBOR-v1.",
+          "capability_required": "public-pure",
+          "input_type": "IRBehavioralTraceBundle",
+          "output_type": "IRDigest",
+          "errors": [
+            {
+              "code": "E_IR_CANONICAL_ENCODING_FAILED",
+              "description": "Trace bundle contains non-NFC strings or non-deterministic fields.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "traces keys and values serialize canonically with NFC UTF-8 strings"
+          ],
+          "postconditions": [
+            "Returns IRDigest with domain equal to ir-trace"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "UpgradeIRBundle",
+          "description": "Executes a registered pure Codec<V_n, V_{n+1}> forward upgrade over canonical IRBundle bytes.",
+          "capability_required": "public-pure",
+          "input_type": "UpgradeIRBundleInput",
+          "output_type": "CodecTransformResult",
+          "errors": [
+            {
+              "code": "E_IR_CODEC_UNREGISTERED",
+              "description": "No registered bidirectional codec covers (from_version, to_version).",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_CANONICAL_ENCODING_FAILED",
+              "description": "Input bundle bytes failed canonical decoding.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "A registered bidirectional Codec covers (from_version, to_version)"
+          ],
+          "postconditions": [
+            "Produces valid target-version IRBundle preserving all unknown_extensions, unknown enum/union variants verbatim, and Canonical Default-Elision (S01 OC-CANON-JSON-v1)"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "DowngradeIRBundle",
+          "description": "Executes a registered pure Codec<V_{n+1}, V_n> backward downgrade stashing newer fields in unknown_extensions.",
+          "capability_required": "public-pure",
+          "input_type": "DowngradeIRBundleInput",
+          "output_type": "CodecTransformResult",
+          "errors": [
+            {
+              "code": "E_IR_CODEC_UNREGISTERED",
+              "description": "No registered bidirectional codec covers (from_version, to_version).",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_CANONICAL_ENCODING_FAILED",
+              "description": "Input bundle bytes failed canonical decoding.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "A registered bidirectional Codec covers (from_version, to_version)"
+          ],
+          "postconditions": [
+            "Stashes unrepresentable fields and unknown enum/union variant tokens deterministically under reserved __oc_codec_v* namespaced keys in unknown_extensions while applying Canonical Default-Elision"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "VerifyCodecRoundTrip",
+          "description": "Verifies lossless Downgrade(Upgrade(x)) == x canonical hash equivalence across registered codecs.",
+          "capability_required": "public-pure",
+          "input_type": "VerifyCodecRoundTripInput",
+          "output_type": "CodecRoundTripReport",
+          "errors": [
+            {
+              "code": "E_IR_CODEC_UNREGISTERED",
+              "description": "Target codec pair is not registered.",
+              "retryable": false
+            },
+            {
+              "code": "E_IR_CODEC_ROUNDTRIP_LOSS",
+              "description": "Round-trip transformation altered canonical bundle_hash unexpectedly.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "bundle passes ValidateIRBundle"
+          ],
+          "postconditions": [
+            "lossless equals true iff original_hash equals roundtrip_hash after Canonical Default-Elision normalization with verbatim unknown_extensions and unknown-variant preservation"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "IRDomainKind": {
+          "kind": "enum",
+          "description": "Canonical enumeration of the 8 DXP migration IR domains.",
+          "variants": [
+            "schemas_content",
+            "compositions",
+            "experience_policies",
+            "workflows",
+            "routes",
+            "assets",
+            "identity_policies",
+            "side_effects"
+          ]
+        },
+        "IRDeltaEventKind": {
+          "kind": "enum",
+          "description": "Incremental change event kind emitted by CDC or watermark polling.",
+          "variants": ["Upsert", "Delete", "RouteChange", "WorkflowTransition", "AssetMutation"]
+        },
+        "IRDeltaEvent": {
+          "kind": "struct",
+          "description": "Vendor-agnostic incremental change event anchored to a domain, IRNodeId, provenance, and opaque checkpoint cursor.",
+          "fields": {
+            "event_id": { "type": "string", "required": true },
+            "sequence_num": { "type": "uint64", "required": true },
+            "event_kind": { "type": "IRDeltaEventKind", "required": true },
+            "occurred_at": { "type": "TimestampUTC", "required": true },
+            "domain": { "type": "IRDomainKind", "required": true },
+            "target_node_id": { "type": "IRNodeId", "required": true },
+            "updated_fragment_json": { "type": "string | null", "required": true },
+            "provenance": { "type": "SourceProvenance", "required": true },
+            "checkpoint_cursor": { "type": "string", "required": true },
+            "checkpoint_digest": { "type": "IRDigest", "required": true }
+          }
+        },
+        "ViewportProfile": {
+          "kind": "enum",
+          "description": "Deterministic rendering profile for behavioral baseline capture.",
+          "variants": ["desktop_1440", "mobile_390", "agent_headless"]
+        },
+        "RouteProbeKey": {
+          "kind": "struct",
+          "description": "Composite key indexing a single behavioral baseline trace cell.",
+          "fields": {
+            "method": { "type": "GET | HEAD | POST", "required": true },
+            "normalized_path": { "type": "string", "required": true },
+            "query_canonical": { "type": "string", "required": true },
+            "persona_id": { "type": "string", "required": true },
+            "locale": { "type": "LocaleTag", "required": true },
+            "viewport_profile": { "type": "ViewportProfile", "required": true }
+          }
+        },
+        "CanonicalHTTPRequest": {
+          "kind": "struct",
+          "description": "Sanitized canonical HTTP probe request without ambient secrets.",
+          "fields": {
+            "method": { "type": "string", "required": true },
+            "url": { "type": "string", "required": true },
+            "sanitized_headers": { "type": "Map<string, string>", "required": true },
+            "body_digest": { "type": "IRDigest | null", "required": true }
+          }
+        },
+        "RedirectHop": {
+          "kind": "struct",
+          "description": "Single HTTP redirect hop recorded during route probing.",
+          "fields": {
+            "url": { "type": "string", "required": true },
+            "status": { "type": "uint16", "required": true },
+            "location": { "type": "string", "required": true }
+          }
+        },
+        "StructuredContentDigest": {
+          "kind": "struct",
+          "description": "Normalized semantic HTML/JSON-LD/ARIA landmark summary extracted from rendered DOM.",
+          "fields": {
+            "title": { "type": "string", "required": true },
+            "meta_description": { "type": "string | null", "required": true },
+            "canonical_url": { "type": "string | null", "required": true },
+            "hreflang_links": { "type": "Map<LocaleTag, string>", "required": true },
+            "headings_outline": { "type": "string[]", "required": true },
+            "json_ld_blocks": { "type": "IRCanonicalValue[]", "required": true },
+            "aria_landmarks": { "type": "string[]", "required": true },
+            "internal_links": { "type": "string[]", "required": true }
+          }
+        },
+        "PersonaEvaluationTrace": {
+          "kind": "struct",
+          "description": "Observed personalization variant digest under a persona profile.",
+          "fields": {
+            "persona_id": { "type": "string", "required": true },
+            "matched_policy_id": { "type": "IRNodeId | null", "required": true },
+            "observed_variant_digest": { "type": "IRDigest", "required": true },
+            "vary_headers": { "type": "string[]", "required": true }
+          }
+        },
+        "SideEffectProbeOutcome": {
+          "kind": "struct",
+          "description": "Read-only or dry-run synthetic form/search probe outcome.",
+          "fields": {
+            "effect_id": { "type": "IRNodeId", "required": true },
+            "probe_kind": { "type": "string", "required": true },
+            "input_digest": { "type": "IRDigest", "required": true },
+            "response_status": { "type": "uint16", "required": true },
+            "response_digest": { "type": "IRDigest", "required": true },
+            "non_mutating_verified": { "type": "boolean", "required": true },
+            "latency_ms": { "type": "uint32", "required": true }
+          }
+        },
+        "BehavioralTraceEntry": {
+          "kind": "struct",
+          "description": "Complete captured HTTP, DOM, semantic, persona, and side-effect baseline for one probe cell.",
+          "fields": {
+            "request": { "type": "CanonicalHTTPRequest", "required": true },
+            "status": { "type": "uint16", "required": true },
+            "headers": { "type": "Map<string, string>", "required": true },
+            "redirect_chain": { "type": "RedirectHop[]", "required": true },
+            "rendered_dom_digest": { "type": "IRDigest", "required": true },
+            "rendered_dom_snapshot": { "type": "BlobRef", "required": true },
+            "semantic_extract": { "type": "StructuredContentDigest", "required": true },
+            "persona_matrix_outcomes": { "type": "PersonaEvaluationTrace[]", "required": true },
+            "synthetic_probe_results": { "type": "SideEffectProbeOutcome[]", "required": true },
+            "probe_error": { "type": "string | null", "required": true }
+          }
+        },
+        "IRBehavioralTraceBundle": {
+          "kind": "struct",
+          "description": "Content-addressed behavioral baseline bundle used by S13 Cert_Behavior.",
+          "extensible": true,
+          "fields": {
+            "bundle_hash": { "type": "IRDigest", "required": true },
+            "ir_version": { "type": "SemVer", "required": true },
+            "captured_at": { "type": "TimestampUTC", "required": true },
+            "source_base_url": { "type": "string", "required": true },
+            "traces": { "type": "Map<RouteProbeKey, BehavioralTraceEntry>", "required": true },
+            "unknown_extensions": { "type": "IRUnknownFieldBag", "required": true }
+          }
+        },
+        "Codec": {
+          "kind": "struct",
+          "description": "Registered bidirectional schema evolution codec Codec<V_n, V_{n+1}>.",
+          "fields": {
+            "codec_id": { "type": "string", "required": true },
+            "from_version": { "type": "SemVer", "required": true },
+            "to_version": { "type": "SemVer", "required": true },
+            "bidirectional": { "type": "boolean", "required": true },
+            "lossy_downgrade_fields": { "type": "string[]", "required": true }
+          }
+        },
+        "UpgradeIRBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for UpgradeIRBundle.",
+          "fields": {
+            "bundle_bytes": { "type": "string", "required": true },
+            "from_version": { "type": "SemVer", "required": true },
+            "to_version": { "type": "SemVer", "required": true }
+          }
+        },
+        "DowngradeIRBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for DowngradeIRBundle.",
+          "fields": {
+            "bundle_bytes": { "type": "string", "required": true },
+            "from_version": { "type": "SemVer", "required": true },
+            "to_version": { "type": "SemVer", "required": true }
+          }
+        },
+        "CodecTransformResult": {
+          "kind": "struct",
+          "description": "Result of bidirectional Codec<V_n, V_{n+1}> transformation.",
+          "fields": {
+            "transformed_bundle": { "type": "IRBundle", "required": true },
+            "from_version": { "type": "SemVer", "required": true },
+            "to_version": { "type": "SemVer", "required": true },
+            "lossy_downgrade_fields": { "type": "string[]", "required": true },
+            "transformed_digest": { "type": "IRDigest", "required": true }
+          }
+        },
+        "VerifyCodecRoundTripInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyCodecRoundTrip.",
+          "fields": {
+            "bundle": { "type": "IRBundle", "required": true },
+            "target_version": { "type": "SemVer", "required": true }
+          }
+        },
+        "CodecRoundTripReport": {
+          "kind": "struct",
+          "description": "Verification report confirming lossless bidirectional round-trip hash equality.",
+          "fields": {
+            "lossless": { "type": "boolean", "required": true },
+            "original_hash": { "type": "IRDigest", "required": true },
+            "roundtrip_hash": { "type": "IRDigest", "required": true },
+            "lossy_downgrade_fields": { "type": "string[]", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-IR-CODEC-TRANSFORMED",
+          "name": "IRCodecTransformed",
+          "payload_type": "CodecTransformResult",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when an IRBundle undergoes bidirectional version codec upgrade or downgrade."
+        }
+      ],
+      "invariants": [
+        "INV-IR-002"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

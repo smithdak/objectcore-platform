@@ -1,0 +1,126 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S04",
+  "code": "OC-PROOF-COMPILER",
+  "name": "Verification-as-Proof Compiler",
+  "description": "Layer-2 deterministic proof compiler verifying design tokens and WCAG accessibility invariants over VerifiableArtifactIR, bi-temporal lattice-scoped evidence-bound claim closure, Point-of-Presence rendered edge envelopes, Merkle-committed ProofBundles, and pure OC-REG-PROOF-RULE domain plugins.",
+  "layer": 2,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.4",
+    "R4.1",
+    "R4.6"
+  ],
+  "spec_doc": "spec/04-verification-as-proof-compiler.md",
+  "owned_target_packages": [
+    "packages/@objectcore/proof-verifier"
+  ],
+  "dependencies": [
+    "S01",
+    "S02"
+  ],
+  "exports": [
+    "OC-CTR-PROOF-001",
+    "OC-CTR-PROOF-002",
+    "OC-CTR-PROOF-003",
+    "OC-REG-PROOF-RULE"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ProofVerificationResult",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "QueryResult",
+        "QueryAt",
+        "AppendAssertion"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-PROOF-001",
+    "INV-PROOF-002",
+    "INV-PROOF-003",
+    "INV-PROOF-004",
+    "INV-PROOF-005",
+    "INV-PROOF-006",
+    "INV-PROOF-007",
+    "INV-PROOF-008",
+    "INV-PROOF-009",
+    "INV-PROOF-010"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-REG-PROOF-RULE",
+      "kind": "plugin-port",
+      "stability": "stable",
+      "capability_required": "OC-CAP-PROOF-RULE-REGISTER",
+      "description": "Registers pure, bounded-step domain proof-rule evaluators (such as migration parity rule packs) compiling arbitrary domain IR into deterministic RuleVerdicts, CounterexampleWitnesses, and S01 ProofReceipts."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L2-engine-ring"
+  }
+}

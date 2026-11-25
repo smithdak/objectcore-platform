@@ -1,0 +1,531 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C12",
+  "owner_subsystem": "S12",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-LIFT-001",
+      "title": "Semantic Lifting, 3-Tier Deduplication & Branch-Isolated Lowering",
+      "owner_subsystem": "S12",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Vendor-agnostic Layer-2 4-stage semantic lifting compiler transforming S10::IRBundle and S10::IRDeltaEvent payloads into isolated S02::SpeculativeBranch hypergraph assertions, QuarantinedEffect artifacts, DedupLedger clusters, BRLC coordinates, S05 neuro-symbolic rules, and S03 model-checked workflows with 100% bidirectional LiftTraceMap accounting.",
+      "operations": [
+        {
+          "name": "liftBundle",
+          "description": "Executes the 4-stage lifting and deduplication pipeline over an S10::IRBundle exclusively onto a non-trunk S02::SpeculativeBranch.",
+          "capability_required": "OC-CAP-LIFT-EXECUTE",
+          "input_type": "LiftBundleInput",
+          "output_type": "LiftResult",
+          "errors": [
+            {
+              "code": "E_LIFT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-LIFT-EXECUTE.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_TRUNK_WRITE_FORBIDDEN",
+              "description": "target_branch_id equals trunk, violating speculative branch isolation INV-LIFT-001.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_INVALID_IR_BUNDLE",
+              "description": "Input IRBundle failed canonical digest verification or S10 invariants.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_BRANCH_ISOLATION_VIOLATION",
+              "description": "Target speculative branch is closed or violates CoW Merkle-DAG isolation.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_SCHEMA_UNIFICATION_FAILED",
+              "description": "Incompatible refinement types prevented LUB schema consolidation.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_LATTICE_CYCLE_DETECTED",
+              "description": "Inferred BRLC axis poset contains a cycle rejected by S02::RegisterAxisPoset.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_POLICY_TOTALITY_VIOLATION",
+              "description": "IRExperiencePolicy failed decision-tree totality or lacked default_action.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_WORKFLOW_MODEL_CHECK_FAILED",
+              "description": "Lowered StatechartSpec failed S03::VerifyStatechartModel deadlock or livelock checks.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability succeeds for OC-CAP-LIFT-EXECUTE under fresh revocation_frontier and explicit (now_tx, now_utc_ms)",
+            "target_branch_id does not equal trunk",
+            "ir_bundle canonical digest verifies"
+          ],
+          "postconditions": [
+            "All hypergraph assertions commit strictly to target_branch_id without mutating trunk",
+            "LiftTraceMap covers 100% of IRBundle entities, assets, compositions, policies, workflows, and side effects",
+            "Every opaque_imperative node and unliftable hybrid residual emits a QuarantinedEffect"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "applyDelta",
+          "description": "Incrementally lifts an S10::IRDeltaEvent onto an isolated S02::SpeculativeBranch using append-only supersession without physical erasure.",
+          "capability_required": "OC-CAP-LIFT-EXECUTE",
+          "input_type": "ApplyDeltaInput",
+          "output_type": "DeltaLiftResult",
+          "errors": [
+            {
+              "code": "E_LIFT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-LIFT-EXECUTE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_TRUNK_WRITE_FORBIDDEN",
+              "description": "target_branch_id equals trunk.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_BRANCH_ISOLATION_VIOLATION",
+              "description": "prior_trace_map branch_id does not match target_branch_id.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_INVALID_IR_BUNDLE",
+              "description": "Delta event fragment failed canonical IR validation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability succeeds for OC-CAP-LIFT-EXECUTE under fresh revocation_frontier and explicit (now_tx, now_utc_ms)",
+            "target_branch_id does not equal trunk",
+            "prior_trace_map.branch_id equals target_branch_id"
+          ],
+          "postconditions": [
+            "Delete events close valid/tx windows via S02::SupersedeAssertion without physical deletion",
+            "Returns updated LiftTraceMap delta and DedupLedger diff"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "resolveConflictTicket",
+          "description": "Applies an S01-signed ResolutionAttestation to resolve an open BRLC or semantic ConflictTicket on a speculative branch.",
+          "capability_required": "OC-CAP-LIFT-CONFLICT-RESOLVE",
+          "input_type": "ResolveConflictTicketInput",
+          "output_type": "ConflictResolutionReceipt",
+          "errors": [
+            {
+              "code": "E_LIFT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-LIFT-CONFLICT-RESOLVE or signature verification failed.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_TRUNK_WRITE_FORBIDDEN",
+              "description": "Conflict resolution attempted directly on trunk.",
+              "retryable": false
+            },
+            {
+              "code": "E_LIFT_CONFLICT_TICKET_NOT_FOUND",
+              "description": "Specified ticket_id or conflict_hash does not exist open on branch_id.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "branch_id does not equal trunk",
+            "S01::VerifySignature validates resolution_attestation.signature"
+          ],
+          "postconditions": [
+            "Applies deterministic S02::AddOverrideEdge or interval split and marks ConflictTicket RESOLVED"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "verifyTraceCompleteness",
+          "description": "Purely verifies bijective accounting between S10::IRBundle nodes and lifted S02 hypergraph assertions via LiftTraceMap and DedupLedger.",
+          "capability_required": "public-pure",
+          "input_type": "VerifyTraceCompletenessInput",
+          "output_type": "TraceCompletenessReport",
+          "errors": [
+            {
+              "code": "E_LIFT_TRACE_COMPLETENESS_FAILED",
+              "description": "Forward or reverse trace index has unaccounted IR or hypergraph nodes.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "trace_map and dedup_ledger correspond to ir_bundle_hash"
+          ],
+          "postconditions": [
+            "complete equals true iff 100% of IRBundle nodes appear in forward_index and every lifted S02::NodeId resolves in reverse_index"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "OverlapPolicy": {
+          "kind": "enum",
+          "description": "Temporal interval overlap policy passed to S02::AppendAssertion.",
+          "variants": ["STRICT_REJECT", "REPLACE_SLICE"]
+        },
+        "LiftPolicy": {
+          "kind": "struct",
+          "description": "Deterministic configuration thresholds governing deduplication, overlap, and workflow bounds.",
+          "fields": {
+            "dedup_phash_max_hamming": { "type": "uint8", "required": true },
+            "dedup_semantic_min_cosine": { "type": "float64", "required": true },
+            "overlap_policy": { "type": "OverlapPolicy", "required": true },
+            "auto_repair_workflow_cycles": { "type": "boolean", "required": true },
+            "max_workflow_retry_bound": { "type": "uint16", "required": true },
+            "drop_policy_rules": { "type": "string[]", "required": true }
+          }
+        },
+        "BRLCInferencePolicy": {
+          "kind": "struct",
+          "description": "Policy governing 4D BRLC coordinate inference and tie-breaking.",
+          "fields": {
+            "default_brand": { "type": "string", "required": true },
+            "default_region": { "type": "string", "required": true },
+            "default_locale": { "type": "string", "required": true },
+            "default_channel": { "type": "string", "required": true },
+            "axis_priority": { "type": "S02::AxisKind[]", "required": true },
+            "allow_auto_override_from_route_rank": { "type": "boolean", "required": true }
+          }
+        },
+        "LiftDisposition": {
+          "kind": "enum",
+          "description": "Explicit disposition assigned to every S10::IRNodeId during lifting.",
+          "variants": ["LIFTED", "DEDUP_MERGED", "QUARANTINED", "DROPPED_BY_POLICY", "SUPERSEDED"]
+        },
+        "LiftTraceForwardEntry": {
+          "kind": "struct",
+          "description": "Forward mapping from source IRNodeId to lifted hypergraph assertion or quarantine artifact.",
+          "fields": {
+            "ir_node_id": { "type": "S10::IRNodeId", "required": true },
+            "ir_domain": { "type": "S10::IRDomainKind", "required": true },
+            "disposition": { "type": "LiftDisposition", "required": true },
+            "target_s02_node_id": { "type": "S02::NodeId | null", "required": true },
+            "target_assertion_id": { "type": "S01::ContentDigest | null", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord | null", "required": true },
+            "dedup_cluster_id": { "type": "string | null", "required": true },
+            "quarantine_id": { "type": "string | null", "required": true },
+            "source_provenance_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "LiftTraceReverseEntry": {
+          "kind": "struct",
+          "description": "Reverse mapping from lifted S02::NodeId back to originating IRNodeIds.",
+          "fields": {
+            "s02_node_id": { "type": "S02::NodeId", "required": true },
+            "ir_node_ids": { "type": "S10::IRNodeId[]", "required": true },
+            "dedup_cluster_id": { "type": "string | null", "required": true },
+            "related_edge_ids": { "type": "S02::EdgeId[]", "required": true },
+            "lowered_machine_ids": { "type": "S03::MachineId[]", "required": true },
+            "lowered_policy_ids": { "type": "string[]", "required": true }
+          }
+        },
+        "LiftTraceMap": {
+          "kind": "struct",
+          "description": "Lossless bidirectional traceability ledger linking 100% of S10 IR nodes and lifted S02 graph nodes.",
+          "extensible": true,
+          "fields": {
+            "trace_map_id": { "type": "string", "required": true },
+            "ir_bundle_hash": { "type": "S01::ContentDigest", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "forward_index": { "type": "LiftTraceForwardEntry[]", "required": true },
+            "reverse_index": { "type": "LiftTraceReverseEntry[]", "required": true },
+            "trace_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "QuarantineReason": {
+          "kind": "enum",
+          "description": "Classification explaining why an IR construct was isolated into QuarantinedEffect.",
+          "variants": [
+            "OPAQUE_IMPERATIVE_NODE",
+            "HYBRID_IMPERATIVE_RESIDUAL",
+            "UNSUPPORTED_SIDE_EFFECT",
+            "UNMAPPABLE_WORKFLOW_ACTION"
+          ]
+        },
+        "RemediationPath": {
+          "kind": "enum",
+          "description": "Required remediation strategy before final parity waiver or synthesis.",
+          "variants": ["EDGE_FUNCTION_SYNTHESIS", "DECLARATIVE_REWRITE", "HMC_WAIVER"]
+        },
+        "QuarantinePIIClass": {
+          "kind": "enum",
+          "description": "PII exposure classification for a quarantined effect.",
+          "variants": ["NONE", "PII_READ", "PII_WRITE"]
+        },
+        "QuarantinedEffect": {
+          "kind": "struct",
+          "description": "Explicitly quarantined unliftable imperative code or residual stored on SpeculativeBranch without silent drop.",
+          "fields": {
+            "quarantine_id": { "type": "string", "required": true },
+            "ir_node_id": { "type": "S10::IRNodeId", "required": true },
+            "reason": { "type": "QuarantineReason", "required": true },
+            "opaque_fragment_digest": { "type": "S10::IRDigest", "required": true },
+            "source_provenance_digest": { "type": "S01::ContentDigest", "required": true },
+            "inferred_io_contract": { "type": "S02::CanonicalMap", "required": true },
+            "pii_classification": { "type": "QuarantinePIIClass", "required": true },
+            "remediation_path": { "type": "RemediationPath", "required": true },
+            "s02_artifact_node_id": { "type": "S02::NodeId", "required": true }
+          }
+        },
+        "DedupTier": {
+          "kind": "enum",
+          "description": "Three-tier lossless deduplication matching mechanism.",
+          "variants": ["EXACT_SHA256", "PERCEPTUAL_PHASH", "SEMANTIC_CLUSTER"]
+        },
+        "DedupCluster": {
+          "kind": "struct",
+          "description": "Lossless equivalence cluster lifting shared invariants to LCA coordinate and keeping sparse BRLC deltas.",
+          "fields": {
+            "cluster_id": { "type": "string", "required": true },
+            "canonical_node_id": { "type": "S02::NodeId", "required": true },
+            "lca_coord": { "type": "S02::LatticeCoord", "required": true },
+            "merged_ir_node_ids": { "type": "S10::IRNodeId[]", "required": true },
+            "match_tier": { "type": "DedupTier", "required": true },
+            "similarity_score": { "type": "float64", "required": true },
+            "delta_node_ids": { "type": "S02::NodeId[]", "required": true },
+            "delta_edge_ids": { "type": "S02::EdgeId[]", "required": true },
+            "lossless_reconstructible": { "type": "boolean", "required": true }
+          }
+        },
+        "DedupLedger": {
+          "kind": "struct",
+          "description": "Complete cryptographic deduplication accounting ledger.",
+          "fields": {
+            "ledger_digest": { "type": "S01::ContentDigest", "required": true },
+            "clusters": { "type": "DedupCluster[]", "required": true },
+            "total_input_items": { "type": "uint32", "required": true },
+            "total_canonical_nodes": { "type": "uint32", "required": true },
+            "compression_ratio": { "type": "float64", "required": true }
+          }
+        },
+        "SchemaFieldMapping": {
+          "kind": "struct",
+          "description": "Field coercion descriptor produced by LUB schema consolidation.",
+          "fields": {
+            "source_schema_id": { "type": "S10::IRNodeId", "required": true },
+            "source_field_name": { "type": "string", "required": true },
+            "target_field_name": { "type": "string", "required": true },
+            "coercion_kind": { "type": "string", "required": true }
+          }
+        },
+        "SchemaMergeClass": {
+          "kind": "struct",
+          "description": "Isomorphic schema equivalence class unified into a single LUB schema.",
+          "fields": {
+            "consolidated_schema_id": { "type": "S02::NodeId", "required": true },
+            "member_ir_schema_ids": { "type": "S10::IRNodeId[]", "required": true },
+            "field_mappings": { "type": "SchemaFieldMapping[]", "required": true }
+          }
+        },
+        "SchemaMergeReport": {
+          "kind": "struct",
+          "description": "Report of consolidated schema classes and field coercions.",
+          "fields": {
+            "input_schema_count": { "type": "uint32", "required": true },
+            "consolidated_schema_count": { "type": "uint32", "required": true },
+            "classes": { "type": "SchemaMergeClass[]", "required": true }
+          }
+        },
+        "ConflictTicketStatus": {
+          "kind": "enum",
+          "description": "Resolution lifecycle status of a migration conflict ticket.",
+          "variants": ["OPEN", "RESOLVED", "ESCALATED_HMC"]
+        },
+        "ConflictTicket": {
+          "kind": "struct",
+          "description": "Fail-closed conflict escalation ticket bound to S02::ConflictKind and lattice coordinate.",
+          "fields": {
+            "ticket_id": { "type": "string", "required": true },
+            "conflict_hash": { "type": "S01::ContentDigest", "required": true },
+            "conflict_kind": { "type": "S02::ConflictKind", "required": true },
+            "affected_ir_nodes": { "type": "S10::IRNodeId[]", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "competing_assertions": { "type": "S01::ContentDigest[]", "required": true },
+            "status": { "type": "ConflictTicketStatus", "required": true },
+            "resolution_attestation_digest": { "type": "S01::ContentDigest | null", "required": true }
+          }
+        },
+        "LoweredPolicyRef": {
+          "kind": "struct",
+          "description": "Reference to an IRExperiencePolicy lowered into S05 symbolic veto and causal decision policies.",
+          "fields": {
+            "ir_policy_id": { "type": "S10::IRNodeId", "required": true },
+            "symbolic_gate_rule_ids": { "type": "string[]", "required": true },
+            "causal_policy_id": { "type": "string", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "LiftBundleInput": {
+          "kind": "struct",
+          "description": "Input payload for liftBundle.",
+          "fields": {
+            "ir_bundle": { "type": "S10::IRBundle", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "lift_policy": { "type": "LiftPolicy", "required": true },
+            "brlc_policy": { "type": "BRLCInferencePolicy", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "LiftResult": {
+          "kind": "struct",
+          "description": "Complete output of 4-stage lifting onto an isolated speculative branch.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "trace_map": { "type": "LiftTraceMap", "required": true },
+            "dedup_ledger": { "type": "DedupLedger", "required": true },
+            "schema_merge_report": { "type": "SchemaMergeReport", "required": true },
+            "quarantined_effects": { "type": "QuarantinedEffect[]", "required": true },
+            "conflict_tickets": { "type": "ConflictTicket[]", "required": true },
+            "lowered_policies": { "type": "LoweredPolicyRef[]", "required": true },
+            "lowered_machine_receipts": { "type": "S03::VerifiedSpecReceipt[]", "required": true },
+            "lift_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ApplyDeltaInput": {
+          "kind": "struct",
+          "description": "Input payload for applyDelta.",
+          "fields": {
+            "delta_event": { "type": "S10::IRDeltaEvent", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "prior_trace_map": { "type": "LiftTraceMap", "required": true },
+            "lift_policy": { "type": "LiftPolicy", "required": true },
+            "brlc_policy": { "type": "BRLCInferencePolicy", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DeltaLiftResult": {
+          "kind": "struct",
+          "description": "Incremental lift outcome emitted by applyDelta.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "updated_forward_entries": { "type": "LiftTraceForwardEntry[]", "required": true },
+            "updated_reverse_entries": { "type": "LiftTraceReverseEntry[]", "required": true },
+            "new_quarantined_effects": { "type": "QuarantinedEffect[]", "required": true },
+            "new_conflict_tickets": { "type": "ConflictTicket[]", "required": true },
+            "delta_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ResolveConflictTicketInput": {
+          "kind": "struct",
+          "description": "Input payload for resolveConflictTicket.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "ticket_id": { "type": "string", "required": true },
+            "resolution_attestation": { "type": "S02::ResolutionAttestation", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ConflictResolutionReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming deterministic resolution of a migration ConflictTicket.",
+          "fields": {
+            "ticket_id": { "type": "string", "required": true },
+            "conflict_hash": { "type": "S01::ContentDigest", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "new_branch_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "status": { "type": "ConflictTicketStatus", "required": true }
+          }
+        },
+        "VerifyTraceCompletenessInput": {
+          "kind": "struct",
+          "description": "Input payload for verifyTraceCompleteness.",
+          "fields": {
+            "ir_bundle_hash": { "type": "S01::ContentDigest", "required": true },
+            "expected_ir_node_ids": { "type": "S10::IRNodeId[]", "required": true },
+            "trace_map": { "type": "LiftTraceMap", "required": true },
+            "dedup_ledger": { "type": "DedupLedger", "required": true }
+          }
+        },
+        "TraceCompletenessReport": {
+          "kind": "struct",
+          "description": "Bijective traceability verification output.",
+          "fields": {
+            "complete": { "type": "boolean", "required": true },
+            "missing_ir_node_ids": { "type": "S10::IRNodeId[]", "required": true },
+            "unmapped_s02_node_ids": { "type": "S02::NodeId[]", "required": true },
+            "report_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-LIFT-BUNDLE-COMPLETED",
+          "name": "LiftBundleCompleted",
+          "payload_type": "LiftResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when 4-stage lifting completes on an isolated speculative branch."
+        },
+        {
+          "event_id": "OC-EVT-LIFT-DELTA-APPLIED",
+          "name": "LiftDeltaApplied",
+          "payload_type": "DeltaLiftResult",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when an incremental IRDeltaEvent is lifted onto a speculative branch."
+        },
+        {
+          "event_id": "OC-EVT-LIFT-CONFLICT-ESCALATED",
+          "name": "LiftConflictEscalated",
+          "payload_type": "ConflictTicket",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an unresolvable lattice or semantic conflict blocks promotion."
+        },
+        {
+          "event_id": "OC-EVT-LIFT-EFFECT-QUARANTINED",
+          "name": "LiftEffectQuarantined",
+          "payload_type": "QuarantinedEffect",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an imperative or unliftable residual is isolated as a QuarantinedEffect."
+        }
+      ],
+      "invariants": [
+        "INV-LIFT-001",
+        "INV-LIFT-002",
+        "INV-LIFT-003",
+        "INV-LIFT-004",
+        "INV-LIFT-005",
+        "INV-LIFT-006",
+        "INV-LIFT-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

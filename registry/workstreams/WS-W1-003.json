@@ -1,0 +1,40 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W1-003",
+  "title": "S01 TCB Kernel Implementation",
+  "description": "Implements constitutional axiom evaluation (EvaluateConstitutionalAxioms) and SelfImprovementAdmissionGate (AdmitSelfImprovement) in OC-CTR-TCB-002, plus the unified L0 facade re-exporting OC-CTR-TCB-001, in packages/@objectcore/tcb-kernel.",
+  "wave": 1,
+  "owner_subsystem": "S01",
+  "owned_paths": [
+    "packages/@objectcore/tcb-kernel"
+  ],
+  "depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002"
+  ],
+  "contracts_produced": [
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-TCB-CONTRACTS",
+    "harness_path": "contracts/@objectcore/tcb-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-TCB-001",
+      "OC-CTR-TCB-002"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-001"
+}

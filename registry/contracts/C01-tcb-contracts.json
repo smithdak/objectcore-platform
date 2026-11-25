@@ -1,0 +1,1221 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C01",
+  "owner_subsystem": "S01",
+  "spec_doc": "spec/01-tcb-kernel-and-trust-model.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-TCB-001",
+      "title": "Crypto, Identity, Capability & Proof Verification Primitives",
+      "owner_subsystem": "S01",
+      "semver": "1.0.0",
+      "stability": "frozen-tcb",
+      "description": "Layer-0 immutable cryptographic canonicalization (OC-CANON-JSON-v1 / OC-CANON-CBOR-v1), domain-separated ContentDigest hashing, PrincipalId and SignatureEnvelope verification, attenuated CapabilityToken semilattice enforcement, and Merkle-verified ProofReceipt validation.",
+      "operations": [
+        {
+          "name": "ComputeCanonicalDigest",
+          "description": "Canonicalizes a CanonicalValueAST under OC-CANON-JSON-v1 or OC-CANON-CBOR-v1 and computes a length-delimited, domain-separated ContentDigest.",
+          "capability_required": "public-pure",
+          "input_type": "ComputeCanonicalDigestInput",
+          "output_type": "ContentDigest",
+          "errors": [
+            {
+              "code": "E_TCB_CANON_DUPLICATE_KEY",
+              "description": "Input object contains duplicate keys violating strict canonical uniqueness.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CANON_INVALID_ENCODING",
+              "description": "Input string fails UTF-8 NFC normalization or contains unpaired surrogates.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CANON_NON_DETERMINISTIC",
+              "description": "Input contains NaN, Infinity, subnormal floats, or indefinite-length containers.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_UNSUPPORTED_ALGORITHM",
+              "description": "Requested HashAlg or DomainKind is not registered in the TCB.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "value conforms to CanonicalValueAST with NFC-normalized UTF-8 strings and finite numbers",
+            "domain belongs to registered DomainKind enum",
+            "alg is blake3-256 or sha2-256"
+          ],
+          "postconditions": [
+            "Returned ContentDigest is injective on (alg, domain, CanonicalValueAST)",
+            "Preimage uses prefix oc:v1:<domain>: followed by u64be byte length and canonical bytes",
+            "Zero ambient locale, clock, or map-iteration variance affects output"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "VerifySignature",
+          "description": "Verifies a SignatureEnvelope over a canonical ContentDigest against an active PrincipalId, RootKeySet, and fresh RevocationFrontier.",
+          "capability_required": "OC-CAP-TCB-VERIFY",
+          "input_type": "VerifySignatureInput",
+          "output_type": "SignatureVerificationResult",
+          "errors": [
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "Cryptographic signature failed verification over the canonical signing payload.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_UNTRUSTED_KEY",
+              "description": "Signer key is not anchored in the active RootKeySet or trust anchor.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_KEY_REVOKED",
+              "description": "Signer principal or key_id appears in the active RevocationFrontier.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_UNSUPPORTED_ALGORITHM",
+              "description": "Signature algorithm is unsupported or mismatches signer public_key_alg.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is missing or fails signature validation (fail-closed).",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier age exceeds max_staleness_ms at now_utc_ms.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-TCB-VERIFY.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "revocation_frontier is present, signature-valid, and fresh under now_utc_ms",
+            "signature.sig_alg matches signer.public_key_alg in {ed25519, ecdsa-p256-sha256, webauthn-es256}"
+          ],
+          "postconditions": [
+            "valid equals true if and only if cryptographic signature verifies AND key is active and unrevoked",
+            "Fails closed when revocation_frontier is absent or stale"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "VerifyCapability",
+          "description": "Verifies an attenuated CapabilityToken delegation chain against required action, 4D BRLC LatticeScopeDescriptor, ResourceScopeDescriptor, dual-clock bounds, and fresh RevocationFrontier.",
+          "capability_required": "OC-CAP-TCB-VERIFY",
+          "input_type": "VerifyCapabilityInput",
+          "output_type": "CapabilityVerificationResult",
+          "errors": [
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Token chain does not cover required_action, lattice_scope, or resource_scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_EXPIRED",
+              "description": "Token dual-clock lease window [not_before, not_after] is outside (now_tx, now_utc_ms).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_REVOKED",
+              "description": "Token digest, issuer, subject, or key_id is listed in RevocationFrontier.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is absent or fails signature verification.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier exceeds max_staleness_ms.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_DELEGATION_DEPTH_EXCEEDED",
+              "description": "Delegation chain length exceeds MAX_DELEGATION_DEPTH (8) or depth bound is violated.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_ATTENUATION_VIOLATION",
+              "description": "Child token fails monotonic semilattice narrowing relative to parent token.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PRINCIPAL_ESCALATION_FORBIDDEN",
+              "description": "Non-HUMAN_ROOT principal attempted to hold or delegate non-delegable L0 capabilities.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "One or more tokens in the chain failed signature verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "1 <= token_chain.length <= 9 (root plus up to MAX_DELEGATION_DEPTH=8 delegations)",
+            "token_chain[0].parent_token_hash is null, token_chain[0].issuer.principal_class equals HUMAN_ROOT, and at i == 0: 0 <= token_chain[0].max_delegation_depth <= 8 (MAX_DELEGATION_DEPTH)",
+            "Every prefix in node_prefixes across token_chain and required_resource_scope is either '*' or a normalized canonical path (startswith('/'), zero '' elements, zero '.' or '..' segments, zero '//' empty segments, with trailing slash stripped before path-segment boundary comparison; malformed prefixes fail with E_TCB_CAPABILITY_DENIED / E_TCB_ATTENUATION_VIOLATION)",
+            "revocation_frontier is present, signature-valid, Merkle-consistent (revoked_token_merkle_root matches domain-separated Merkle root of sorted revoked_token_digests, or all-zero digest when empty), and fresh (frontier_epoch >= max_i(token_chain[i].revocation_epoch))",
+            "For every hop i >= 1: token_chain[i].parent_token_hash == token_chain[i-1].token_digest, token_chain[i].issuer == token_chain[i-1].subject (id, key_id, public_key_hex, principal_class, key_epoch, public_key_alg, trust_anchor_digest), token_chain[i].revocation_epoch >= token_chain[i-1].revocation_epoch, token_chain[i].root_quorum_hash == token_chain[i-1].root_quorum_hash, and 0 <= token_chain[i].max_delegation_depth <= min(token_chain[i-1].max_delegation_depth - 1, 8 - i)"
+          ],
+          "postconditions": [
+            "authorized equals true iff every hop passes signature validity, hop-linkage, i == 0 and hop i >= 1 depth bounds, revocation_epoch & root_quorum_hash consistency, non-revocation, dual-clock freshness, canonical node_prefixes sanitization, and monotonic attenuation (with path-segment boundary matching p_p == '*' || p_c == p_p || p_c.startswith(p_p.rstrip('/') + '/') on normalized node_prefixes)",
+            "Leaf token covers required_action, required_lattice_scope, and required_resource_scope",
+            "Non-HUMAN_ROOT subjects never hold OC-CAP-TCB-ADMIT-L0 or OC-CAP-TCB-ROTATE-ROOT"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "AttenuateCapability",
+          "description": "Derives a strictly attenuated child CapabilityToken from a verified parent delegation chain under the capability product semilattice.",
+          "capability_required": "OC-CAP-TCB-ATTENUATE",
+          "input_type": "AttenuateCapabilityInput",
+          "output_type": "CapabilityToken",
+          "errors": [
+            {
+              "code": "E_TCB_ATTENUATION_VIOLATION",
+              "description": "Requested child scope, actions, or temporal window widens parent authority.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_DELEGATION_DEPTH_EXCEEDED",
+              "description": "Parent max_delegation_depth is 0 or child depth violates decrement rule.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PRINCIPAL_ESCALATION_FORBIDDEN",
+              "description": "Attempted delegation of HUMAN_ROOT-only capability to non-root principal.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Parent capability chain failed verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_EXPIRED",
+              "description": "Parent token expired prior to attenuation.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_REVOKED",
+              "description": "Parent token or issuer key is revoked.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is missing or invalid.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "Issuer signature on attenuated child token is invalid.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "parent_chain passes VerifyCapability at (now_tx, now_utc_ms) and 1 <= parent_chain.length <= 8 (MAX_DELEGATION_DEPTH = 8)",
+            "parent.max_delegation_depth >= 1 and 0 <= child_max_delegation_depth <= min(parent.max_delegation_depth - 1, 8 - parent_chain.length)",
+            "If child_subject.principal_class != HUMAN_ROOT then OC-CAP-TCB-ADMIT-L0 and OC-CAP-TCB-ROTATE-ROOT are absent from attenuated_actions",
+            "Every prefix in parent.resource_scope.node_prefixes and attenuated_resource_scope.node_prefixes is either '*' or a normalized canonical path (startswith('/'), zero '' elements, zero '.' or '..' segments, zero '//' empty segments, trailing slash stripped before comparison; malformed prefixes fail with E_TCB_CAPABILITY_DENIED / E_TCB_ATTENUATION_VIOLATION), and every p_c in attenuated_resource_scope.node_prefixes satisfies path-segment boundary matching (p_p == '*' || p_c == p_p || p_c.startswith(p_p.rstrip('/') + '/')) against parent.resource_scope.node_prefixes",
+            "revocation_epoch >= parent.revocation_epoch and revocation_epoch <= revocation_frontier.frontier_epoch",
+            "issuer_signature signs pre-computed child.token_digest over all canonical body fields including token_id, root_quorum_hash == parent.root_quorum_hash, and revocation_epoch"
+          ],
+          "postconditions": [
+            "child <= parent under semilattice partial order across actions, 4D BRLC lattice scope, path-segment-bounded resource scope, and dual-clock windows",
+            "0 <= child.max_delegation_depth <= min(parent.max_delegation_depth - 1, 8 - parent_chain.length)",
+            "child.issuer == parent.subject (id, key_id, public_key_hex, principal_class, key_epoch, public_key_alg, trust_anchor_digest), child.parent_token_hash == parent.token_digest, child.revocation_epoch >= parent.revocation_epoch, and child.root_quorum_hash == parent.root_quorum_hash"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "VerifyProofReceipt",
+          "description": "Verifies a ProofReceipt against expected artifact_digest, ProofKind, LatticeScopeDescriptor, Merkle inclusion proof, trusted verifier separation of duties, and dual-clock freshness.",
+          "capability_required": "OC-CAP-TCB-VERIFY",
+          "input_type": "VerifyProofReceiptInput",
+          "output_type": "ProofVerificationResult",
+          "errors": [
+            {
+              "code": "E_TCB_PROOF_BINDING_MISMATCH",
+              "description": "Receipt artifact_digest, proof_kind, or lattice_scope does not cover expected target, or counterexample_digest is non-null when proof_kind != COUNTEREXAMPLE_WITNESS.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_AXIOM_BOUND_EXCEEDED",
+              "description": "ProofReceipt merkle_inclusion_path length exceeds MAX_PROOF_CHAIN_LEN (32).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_DIGEST_MISMATCH",
+              "description": "Recomputed canonical leaf digest differs from receipt.receipt_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_UNTRUSTED_VERIFIER",
+              "description": "Verifier principal is absent from TrustedVerifierRegistry for receipt.proof_kind.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SELF_ATTESTATION_FORBIDDEN",
+              "description": "verifier_principal.id equals proposer_principal_id, violating separation of duties.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "Verifier signature over receipt_digest failed cryptographic verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_KEY_REVOKED",
+              "description": "Verifier principal or key_id is revoked in RevocationFrontier.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_MERKLE_INCLUSION_FAILED",
+              "description": "Merkle inclusion fold failed to reconstruct a committed merkle_root.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PROOF_EXPIRED",
+              "description": "ProofReceipt dual-clock validity window expired relative to (now_tx, now_utc_ms).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is missing or invalid.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-TCB-VERIFY.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "receipt.merkle_inclusion_path.length <= 32",
+            "if receipt.proof_kind != COUNTEREXAMPLE_WITNESS then receipt.counterexample_digest == null",
+            "revocation_frontier is present and fresh"
+          ],
+          "postconditions": [
+            "verified equals true iff artifact_digest, proof_kind, and lattice_scope match, verifier != proposer, signature is valid and unrevoked, Merkle path reaches committed root, and dual-clock freshness holds"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "HashAlg": {
+          "kind": "enum",
+          "description": "Supported TCB cryptographic hash algorithms.",
+          "variants": ["blake3-256", "sha2-256"]
+        },
+        "DomainKind": {
+          "kind": "enum",
+          "description": "Registered length-delimited preimage domain tags for ComputeCanonicalDigest.",
+          "variants": [
+            "node", "edge", "branch", "fsm-spec", "fsm-tx", "cap-token",
+            "proof-leaf", "proof-node", "axiom-eval", "proposal", "quorum",
+            "admission", "ir-bundle", "parity-cert", "memory-trace",
+            "revocation", "root-set"
+          ]
+        },
+        "CanonicalProfile": {
+          "kind": "enum",
+          "description": "Normative deterministic serialization profiles.",
+          "variants": ["OC-CANON-JSON-v1", "OC-CANON-CBOR-v1"]
+        },
+        "CanonicalValueAST": {
+          "kind": "primitive",
+          "description": "Deterministic canonical value AST (NFC UTF-8 strings, finite safe ints/decimals, sorted maps, arrays, booleans, null).",
+          "base_type": "canonical-ast"
+        },
+        "PreservedExtensionBag": {
+          "kind": "alias",
+          "description": "Layer-0 canonical forward-compatible extension bag preserving unrecognized attributes across OC-CANON-JSON-v1 / OC-CANON-CBOR-v1 wire envelopes without requiring L1 S02 imports.",
+          "base_type": "Map<string, CanonicalValueAST>"
+        },
+        "SignatureAlg": {
+          "kind": "enum",
+          "description": "Supported asymmetric signature schemes.",
+          "variants": ["ed25519", "ecdsa-p256-sha256", "webauthn-es256"]
+        },
+        "PrincipalClass": {
+          "kind": "enum",
+          "description": "Three mutually disjoint principal trust classes.",
+          "variants": ["HUMAN_ROOT", "AUTONOMOUS_AGENT", "SYSTEM_KERNEL"]
+        },
+        "ProofKind": {
+          "kind": "enum",
+          "description": "Canonical proof receipt classifications verified by S01 across L0-L4 and FSM guards.",
+          "variants": [
+            "DESIGN_A11Y",
+            "CLAIM_EVIDENCE",
+            "EDGE_RENDER",
+            "FSM_STATIC",
+            "PARITY_CERT",
+            "MIGRATION_CODEC",
+            "TCB_FORMAL_SPEC",
+            "STRUCTURAL_SCHEMA",
+            "SIGNOFF_ATTESTATION",
+            "AUTONOMY_POLICY",
+            "CANARY_TELEMETRY",
+            "ROLLBACK_TRIGGER",
+            "CIRCUIT_BREAKER",
+            "BLAST_RADIUS_DIGEST",
+            "COUNTEREXAMPLE_WITNESS"
+          ]
+        },
+        "BlastRadiusTier": {
+          "kind": "enum",
+          "description": "Ordered blast-radius tiers (LOW < MEDIUM < HIGH < CRITICAL).",
+          "variants": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+        },
+        "AxisScope": {
+          "kind": "struct",
+          "description": "Individual axis scope descriptor used in LatticeScopeDescriptor and ResourceScopeDescriptor.",
+          "fields": {
+            "mode": { "type": "ALL | EXACT_SET", "required": true },
+            "values": { "type": "string[]", "required": true }
+          }
+        },
+        "MerkleStep": {
+          "kind": "struct",
+          "description": "Single sibling step in a bounded Merkle inclusion proof.",
+          "fields": {
+            "sibling_digest_hex": { "type": "string", "required": true },
+            "position": { "type": "LEFT | RIGHT", "required": true }
+          }
+        },
+        "ContentDigest": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-ContentDigest@v1.0. Domain-separated cryptographic digest envelope.",
+          "fields": {
+            "alg": { "type": "HashAlg", "required": true },
+            "domain": { "type": "DomainKind", "required": true },
+            "digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "SignatureEnvelope": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-SignatureEnvelope@v1.0. Cryptographic signature container with optional WebAuthn hardware metadata.",
+          "fields": {
+            "sig_alg": { "type": "SignatureAlg", "required": true },
+            "key_id": { "type": "string", "required": true },
+            "key_epoch": { "type": "uint64", "required": true },
+            "signature_hex": { "type": "string", "required": true },
+            "webauthn_authenticator_data_b64": { "type": "string | null", "required": false, "default": null },
+            "webauthn_client_data_hash_hex": { "type": "string | null", "required": false, "default": null }
+          }
+        },
+        "PrincipalId": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-PrincipalId@v1.0. Identity descriptor bound to a disjoint PrincipalClass.",
+          "fields": {
+            "principal_class": { "type": "PrincipalClass", "required": true },
+            "id": { "type": "string", "required": true },
+            "key_id": { "type": "string", "required": true },
+            "key_epoch": { "type": "uint64", "required": true },
+            "public_key_alg": { "type": "SignatureAlg", "required": true },
+            "public_key_hex": { "type": "string", "required": true },
+            "trust_anchor_digest": { "type": "ContentDigest", "required": true },
+            "kernel_measurement_digest": { "type": "ContentDigest | null", "required": false, "default": null }
+          }
+        },
+        "LatticeScopeDescriptor": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-LatticeScopeDescriptor@v1.0. Pure 4D BRLC authority scope descriptor (zero S02 imports).",
+          "fields": {
+            "brand": { "type": "AxisScope", "required": true },
+            "region": { "type": "AxisScope", "required": true },
+            "locale": { "type": "AxisScope", "required": true },
+            "channel": { "type": "AxisScope", "required": true }
+          }
+        },
+        "ResourceScopeDescriptor": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-ResourceScopeDescriptor@v1.0. Resource and blast-radius scope descriptor.",
+          "fields": {
+            "tenant_ids": { "type": "AxisScope", "required": true },
+            "subsystem_ids": { "type": "AxisScope", "required": true },
+            "node_prefixes": { "type": "string[]", "required": true },
+            "max_blast_radius_tier": { "type": "BlastRadiusTier", "required": true }
+          }
+        },
+        "CapabilityToken": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-CapabilityToken@v1.0. Attenuable object-capability token ordered by the TCB semilattice.",
+          "fields": {
+            "token_id": { "type": "string", "required": true },
+            "issuer": { "type": "PrincipalId", "required": true },
+            "subject": { "type": "PrincipalId", "required": true },
+            "actions": { "type": "string[]", "required": true },
+            "lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "resource_scope": { "type": "ResourceScopeDescriptor", "required": true },
+            "not_before_tx": { "type": "uint64", "required": true },
+            "not_after_tx": { "type": "uint64", "required": true },
+            "not_before_utc_ms": { "type": "uint64", "required": true },
+            "not_after_utc_ms": { "type": "uint64", "required": true },
+            "max_delegation_depth": { "type": "uint8", "required": true },
+            "parent_token_hash": { "type": "ContentDigest | null", "required": true },
+            "root_quorum_hash": { "type": "ContentDigest | null", "required": true },
+            "revocation_epoch": { "type": "uint64", "required": true },
+            "nonce": { "type": "string", "required": true },
+            "token_digest": { "type": "ContentDigest", "required": true },
+            "signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "RevocationFrontier": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-RevocationFrontier@v1.0. Signed freshness-bounded revocation frontier.",
+          "fields": {
+            "frontier_epoch": { "type": "uint64", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "issued_at_utc_ms": { "type": "uint64", "required": true },
+            "max_staleness_ms": { "type": "uint64", "required": true },
+            "revoked_token_merkle_root": { "type": "ContentDigest", "required": true },
+            "revoked_token_digests": { "type": "ContentDigest[]", "required": true },
+            "revoked_principal_ids": { "type": "string[]", "required": true },
+            "revoked_key_ids": { "type": "string[]", "required": true },
+            "frontier_digest": { "type": "ContentDigest", "required": true },
+            "signer_principal": { "type": "PrincipalId", "required": true },
+            "signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "ProofReceipt": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-ProofReceipt@v1.0. Merkle-committed, verifier-signed proof attestation.",
+          "fields": {
+            "receipt_id": { "type": "string", "required": true },
+            "proof_kind": { "type": "ProofKind", "required": true },
+            "artifact_digest": { "type": "ContentDigest", "required": true },
+            "predicate_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "merkle_root": { "type": "ContentDigest", "required": true },
+            "merkle_leaf_index": { "type": "uint32", "required": true },
+            "merkle_inclusion_path": { "type": "MerkleStep[]", "required": true },
+            "verifier_principal": { "type": "PrincipalId", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "valid_until_tx": { "type": "uint64", "required": true },
+            "issued_at_utc_ms": { "type": "uint64", "required": true },
+            "valid_until_utc_ms": { "type": "uint64", "required": true },
+            "counterexample_digest": { "type": "ContentDigest | null", "required": true },
+            "receipt_digest": { "type": "ContentDigest", "required": true },
+            "signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "RootKeySet": {
+          "kind": "struct",
+          "description": "Active hardware-backed HUMAN_ROOT key set anchored by root_set_digest.",
+          "fields": {
+            "root_set_digest": { "type": "ContentDigest", "required": true },
+            "active_principals": { "type": "PrincipalId[]", "required": true },
+            "epoch": { "type": "uint64", "required": true }
+          }
+        },
+        "TrustedVerifierRegistry": {
+          "kind": "struct",
+          "description": "Authorized verifier principals mapped per ProofKind.",
+          "fields": {
+            "registry_digest": { "type": "ContentDigest", "required": true },
+            "verifiers_by_kind": { "type": "Map<ProofKind, PrincipalId[]>", "required": true }
+          }
+        },
+        "ComputeCanonicalDigestInput": {
+          "kind": "struct",
+          "description": "Input payload for ComputeCanonicalDigest.",
+          "fields": {
+            "alg": { "type": "HashAlg", "required": true },
+            "domain": { "type": "DomainKind", "required": true },
+            "profile": { "type": "CanonicalProfile", "required": true },
+            "value": { "type": "CanonicalValueAST", "required": true }
+          }
+        },
+        "VerifySignatureInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifySignature.",
+          "fields": {
+            "digest": { "type": "ContentDigest", "required": true },
+            "signature": { "type": "SignatureEnvelope", "required": true },
+            "signer": { "type": "PrincipalId", "required": true },
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "SignatureVerificationResult": {
+          "kind": "struct",
+          "description": "Deterministic verification result from VerifySignature.",
+          "fields": {
+            "valid": { "type": "boolean", "required": true },
+            "signer_id": { "type": "string", "required": true },
+            "key_id": { "type": "string", "required": true },
+            "verified_alg": { "type": "SignatureAlg", "required": true }
+          }
+        },
+        "VerifyCapabilityInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyCapability.",
+          "fields": {
+            "token_chain": { "type": "CapabilityToken[]", "required": true },
+            "required_action": { "type": "string", "required": true },
+            "required_lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "required_resource_scope": { "type": "ResourceScopeDescriptor", "required": true },
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "CapabilityVerificationResult": {
+          "kind": "struct",
+          "description": "Deterministic authorization result from VerifyCapability.",
+          "fields": {
+            "authorized": { "type": "boolean", "required": true },
+            "leaf_subject": { "type": "PrincipalId", "required": true },
+            "root_issuer": { "type": "PrincipalId", "required": true },
+            "effective_actions": { "type": "string[]", "required": true },
+            "chain_depth": { "type": "uint8", "required": true },
+            "leaf_token_digest": { "type": "ContentDigest", "required": true }
+          }
+        },
+        "AttenuateCapabilityInput": {
+          "kind": "struct",
+          "description": "Input payload for AttenuateCapability.",
+          "fields": {
+            "token_id": { "type": "string", "required": true },
+            "parent_chain": { "type": "CapabilityToken[]", "required": true },
+            "child_subject": { "type": "PrincipalId", "required": true },
+            "attenuated_actions": { "type": "string[]", "required": true },
+            "attenuated_lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "attenuated_resource_scope": { "type": "ResourceScopeDescriptor", "required": true },
+            "child_not_before_tx": { "type": "uint64", "required": true },
+            "child_not_after_tx": { "type": "uint64", "required": true },
+            "child_not_before_utc_ms": { "type": "uint64", "required": true },
+            "child_not_after_utc_ms": { "type": "uint64", "required": true },
+            "child_max_delegation_depth": { "type": "uint8", "required": true },
+            "revocation_epoch": { "type": "uint64", "required": true },
+            "nonce": { "type": "string", "required": true },
+            "issuer_signature": { "type": "SignatureEnvelope", "required": true },
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "VerifyProofReceiptInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyProofReceipt.",
+          "fields": {
+            "receipt": { "type": "ProofReceipt", "required": true },
+            "expected_artifact_digest": { "type": "ContentDigest", "required": true },
+            "expected_proof_kind": { "type": "ProofKind", "required": true },
+            "expected_lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "committed_merkle_roots": { "type": "ContentDigest[]", "required": true },
+            "trusted_verifiers": { "type": "TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "ProofVerificationResult": {
+          "kind": "struct",
+          "description": "Deterministic verification result from VerifyProofReceipt.",
+          "fields": {
+            "verified": { "type": "boolean", "required": true },
+            "receipt_digest": { "type": "ContentDigest", "required": true },
+            "merkle_root": { "type": "ContentDigest", "required": true },
+            "proof_kind": { "type": "ProofKind", "required": true },
+            "artifact_digest": { "type": "ContentDigest", "required": true },
+            "lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "verifier_principal_id": { "type": "string", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verified_at_tx": { "type": "uint64", "required": true }
+          }
+        },
+        "TCBRejectionEventPayload": {
+          "kind": "struct",
+          "description": "Audit payload for rejected capability or revocation frontier checks.",
+          "fields": {
+            "error_code": { "type": "string", "required": true },
+            "target_digest": { "type": "ContentDigest | null", "required": true },
+            "now_tx": { "type": "uint64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-TCB-CAP-VERIFIED",
+          "name": "CapabilityVerified",
+          "payload_type": "CapabilityVerificationResult",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when a CapabilityToken chain passes semilattice verification."
+        },
+        {
+          "event_id": "OC-EVT-TCB-CAP-ATTENUATED",
+          "name": "CapabilityAttenuated",
+          "payload_type": "CapabilityToken",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a child CapabilityToken is validly attenuated from a parent chain."
+        },
+        {
+          "event_id": "OC-EVT-TCB-CAP-REJECTED",
+          "name": "CapabilityRejected",
+          "payload_type": "TCBRejectionEventPayload",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted on fail-closed capability or revocation frontier denial."
+        },
+        {
+          "event_id": "OC-EVT-TCB-PROOF-VERIFIED",
+          "name": "ProofReceiptVerified",
+          "payload_type": "ProofVerificationResult",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when a ProofReceipt passes Merkle inclusion and verifier checks."
+        }
+      ],
+      "invariants": [
+        "INV-TCB-001",
+        "INV-TCB-002",
+        "INV-TCB-003",
+        "INV-TCB-004",
+        "INV-TCB-005",
+        "INV-TCB-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": false,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "tcb-quorum-offline"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-TCB-002",
+      "title": "Constitutional Axioms, Quorum Attestation & Self-Improvement Admission Gate",
+      "owner_subsystem": "S01",
+      "semver": "1.0.0",
+      "stability": "frozen-tcb",
+      "description": "Immutable Layer-0 governance gate evaluating AXIOM-TCB-01..08 conjunctively, verifying M-of-N HUMAN_ROOT QuorumAttestations, and enforcing non-bypassable SelfImprovementAdmissionGate decisions.",
+      "operations": [
+        {
+          "name": "VerifyQuorumAttestation",
+          "description": "Verifies an M-of-N HUMAN_ROOT QuorumAttestation over expected_ceremony_kind and expected_target_digest with single-use nonce tracking.",
+          "capability_required": "OC-CAP-TCB-VERIFY",
+          "input_type": "VerifyQuorumInput",
+          "output_type": "QuorumVerificationResult",
+          "errors": [
+            {
+              "code": "E_TCB_QUORUM_INSUFFICIENT_SIGNERS",
+              "description": "Distinct verified HUMAN_ROOT signers are fewer than threshold_m.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_QUORUM_DUPLICATE_PRINCIPAL",
+              "description": "Attestation contains duplicate signatures from the same principal_id.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_QUORUM_NON_ROOT_SIGNER",
+              "description": "Signer principal_class is not HUMAN_ROOT.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_QUORUM_EXPIRED",
+              "description": "QuorumAttestation expired relative to (now_tx, now_utc_ms).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_QUORUM_NONCE_REUSED",
+              "description": "Quorum nonce was already consumed for this ceremony and target.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "One or more root signatures failed cryptographic verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_KEY_REVOKED",
+              "description": "A signing root principal or key_id is revoked.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is missing or invalid.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-TCB-VERIFY.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "1 <= attestation.threshold_m <= attestation.eligible_root_count_n",
+            "attestation.signatures.length <= 64"
+          ],
+          "postconditions": [
+            "valid equals true iff >= threshold_m distinct active HUMAN_ROOT principals signed the canonical quorum challenge within temporal bounds with an unused nonce"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "EvaluateConstitutionalAxioms",
+          "description": "Evaluates all eight pure, bounded-execution ConstitutionalAxiom predicates (AXIOM-TCB-01..08) conjunctively without short-circuiting.",
+          "capability_required": "OC-CAP-TCB-VERIFY",
+          "input_type": "EvaluateAxiomsInput",
+          "output_type": "AxiomEvaluationBundle",
+          "errors": [
+            {
+              "code": "E_TCB_AXIOM_INPUT_INVALID",
+              "description": "AxiomEvalContext is malformed or missing required attestation bindings.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_DIGEST_MISMATCH",
+              "description": "Computed digest of canonical inputs does not match target_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_AXIOM_BOUND_EXCEEDED",
+              "description": "Inputs exceed static TCB bounds (MAX_DELEGATION_DEPTH=8, MAX_PROOF_CHAIN_LEN=32, MAX_PROOF_RECEIPTS=256).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_UNSUBSTANTIATED_CLAIM",
+              "description": "AXIOM-TCB-06 veto: has_normative_claims is true without a verified CLAIM_EVIDENCE ProofReceipt covering target_lattice_scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-TCB-VERIFY.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "canonical_inputs bounds conform to MAX_DELEGATION_DEPTH=8, MAX_PROOF_CHAIN_LEN=32, MAX_PROOF_RECEIPTS=256",
+            "kernel_principal.principal_class equals SYSTEM_KERNEL"
+          ],
+          "postconditions": [
+            "verdicts contains exactly 8 deterministic AxiomVerdict records covering AXIOM-TCB-01 through AXIOM-TCB-08",
+            "all_passed equals true iff every verdict has status PASS",
+            "Zero side effects or ambient I/O executed"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "AdmitSelfImprovement",
+          "description": "Executes the non-bypassable SelfImprovementAdmissionGate across L0 immutability, capability ceiling checks, proof verification, human quorum validation, and audit chain commitment.",
+          "capability_required": "OC-CAP-TCB-PROPOSE-UPGRADE",
+          "input_type": "AdmitSelfImprovementInput",
+          "output_type": "AdmissionDecision",
+          "errors": [
+            {
+              "code": "E_TCB_L0_WRITE_DENIED",
+              "description": "Autonomous agent attempted to modify L0 without verified M-of-N human quorum and TCB_FORMAL_SPEC proof.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_QUORUM_REQUIRED",
+              "description": "L0 mutation or autonomy ceiling elevation lacked valid HUMAN_ROOT QuorumAttestation.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PROOF_MISSING_OR_INVALID",
+              "description": "Required ProofReceipt(s) for proposal failed verification or were absent.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CAPABILITY_CEILING_EXCEEDED",
+              "description": "Requested capabilities or autonomy tier exceed current ceiling without quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_AUDIT_CHAIN_BROKEN",
+              "description": "proposal.prev_audit_digest does not match expected_prev_audit_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SELF_ELEVATION_FORBIDDEN",
+              "description": "Proposer attempted self-attestation or self-approval of its own proposal.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_CAPABILITY_DENIED",
+              "description": "Proposer capability token chain is invalid or lacks upgrade permission.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_REVOCATION_UNAVAILABLE",
+              "description": "RevocationFrontier is missing or invalid.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_TCB_UNSUBSTANTIATED_CLAIM",
+              "description": "Proposal with normative claims lacks a verified CLAIM_EVIDENCE ProofReceipt covering target_lattice_scope (AXIOM-TCB-06).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_DIGEST_MISMATCH",
+              "description": "Proposal canonical digest or a supplied ProofReceipt digest failed verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_SIGNATURE_INVALID",
+              "description": "Proposer signature or a token/proof/quorum signature failed cryptographic verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_AXIOM_BOUND_EXCEEDED",
+              "description": "Proposal proof receipts, delegation chain, or quorum signers exceed TCB static bounds.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_ATTENUATION_VIOLATION",
+              "description": "Proposer capability token chain violates monotonic semilattice attenuation (AXIOM-TCB-03).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_EXPIRED",
+              "description": "A capability token in proposer_cap_token_chain expired relative to (now_tx, now_utc_ms).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_TOKEN_REVOKED",
+              "description": "A capability token, principal, or key in proposer_cap_token_chain is revoked in RevocationFrontier.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_DELEGATION_DEPTH_EXCEEDED",
+              "description": "Proposer capability chain exceeds MAX_DELEGATION_DEPTH (8).",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PRINCIPAL_ESCALATION_FORBIDDEN",
+              "description": "Non-HUMAN_ROOT principal attempted to hold non-delegable L0 capabilities or mint HUMAN_ROOT.",
+              "retryable": false
+            },
+            {
+              "code": "E_TCB_PROOF_BINDING_MISMATCH",
+              "description": "required_proof_kinds contains COUNTEREXAMPLE_WITNESS or a ProofReceipt fails artifact_digest/replay_benchmark_digest or lattice binding.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "admission_context includes valid root_key_set, fresh revocation_frontier, committed_merkle_roots, trusted_verifiers, expected_prev_audit_digest, and l0_package_registry",
+            "proof_receipts.length <= 256",
+            "COUNTEREXAMPLE_WITNESS is absent from proposal.required_proof_kinds"
+          ],
+          "postconditions": [
+            "Proposals touching L0 are ADMITTED iff both M-of-N HUMAN_ROOT QuorumAttestation and TCB_FORMAL_SPEC ProofReceipt verify",
+            "Proposals targeting L1-L4 are ADMITTED iff all 8 ConstitutionalAxioms PASS, all required_proof_kinds verify (replay proofs bound to replay_benchmark_digest or artifact_digest; structural/claim/TCB proofs bound to artifact_digest), and ceilings are respected or quorum-approved",
+            "Every invocation emits a kernel-signed AdmissionReceipt or AdmissionRejection advancing new_audit_digest"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "CeremonyKind": {
+          "kind": "enum",
+          "description": "Governed ceremony types requiring HUMAN_ROOT QuorumAttestation.",
+          "variants": [
+            "TCB_MUTATION",
+            "AUTONOMY_CEILING_ELEVATION",
+            "ROOT_KEY_ROTATION",
+            "EMERGENCY_CIRCUIT_BREAK_RESET",
+            "GENESIS_BOOT"
+          ]
+        },
+        "AxiomId": {
+          "kind": "enum",
+          "description": "Immutable ConstitutionalAxiom predicate identifiers.",
+          "variants": [
+            "AXIOM-TCB-01",
+            "AXIOM-TCB-02",
+            "AXIOM-TCB-03",
+            "AXIOM-TCB-04",
+            "AXIOM-TCB-05",
+            "AXIOM-TCB-06",
+            "AXIOM-TCB-07",
+            "AXIOM-TCB-08"
+          ]
+        },
+        "AutonomyTier": {
+          "kind": "enum",
+          "description": "Risk-calibrated autonomy tiers A0 through A4.",
+          "variants": ["A0", "A1", "A2", "A3", "A4"]
+        },
+        "QuorumSignatureEntry": {
+          "kind": "struct",
+          "description": "Single HUMAN_ROOT signature entry inside a QuorumAttestation.",
+          "fields": {
+            "principal_id": { "type": "PrincipalId", "required": true },
+            "key_id": { "type": "string", "required": true },
+            "signed_at_tx": { "type": "uint64", "required": true },
+            "signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "QuorumAttestation": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-QuorumAttestation@v1.0. Threshold M-of-N HUMAN_ROOT approval over target_digest.",
+          "fields": {
+            "attestation_id": { "type": "string", "required": true },
+            "ceremony_kind": { "type": "CeremonyKind", "required": true },
+            "target_digest": { "type": "ContentDigest", "required": true },
+            "policy_id": { "type": "string", "required": true },
+            "threshold_m": { "type": "uint16", "required": true },
+            "eligible_root_count_n": { "type": "uint16", "required": true },
+            "root_set_digest": { "type": "ContentDigest", "required": true },
+            "nonce": { "type": "string", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "expires_at_tx": { "type": "uint64", "required": true },
+            "issued_at_utc_ms": { "type": "uint64", "required": true },
+            "expires_at_utc_ms": { "type": "uint64", "required": true },
+            "signatures": { "type": "QuorumSignatureEntry[]", "required": true }
+          }
+        },
+        "AxiomVerdict": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-AxiomVerdict@v1.0. Deterministic verdict of a single ConstitutionalAxiom.",
+          "fields": {
+            "axiom_id": { "type": "AxiomId", "required": true },
+            "target_digest": { "type": "ContentDigest", "required": true },
+            "status": { "type": "PASS | VETO", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "witness_digest": { "type": "ContentDigest", "required": true },
+            "evaluated_at_tx": { "type": "uint64", "required": true },
+            "kernel_signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "AxiomEvalContext": {
+          "kind": "struct",
+          "description": "Pure bounded evaluation context supplied to EvaluateConstitutionalAxioms.",
+          "fields": {
+            "proposal": { "type": "SelfImprovementProposal", "required": true },
+            "verified_capability": { "type": "CapabilityVerificationResult", "required": true },
+            "verified_proofs": { "type": "ProofVerificationResult[]", "required": true },
+            "verified_quorums": { "type": "QuorumVerificationResult[]", "required": true },
+            "expected_prev_audit_digest": { "type": "ContentDigest", "required": true },
+            "l0_package_registry": { "type": "string[]", "required": true }
+          }
+        },
+        "AxiomEvaluationBundle": {
+          "kind": "struct",
+          "description": "Conjunctive output covering all 8 ConstitutionalAxiom evaluations.",
+          "fields": {
+            "target_digest": { "type": "ContentDigest", "required": true },
+            "all_passed": { "type": "boolean", "required": true },
+            "verdicts": { "type": "AxiomVerdict[8]", "required": true }
+          }
+        },
+        "SelfImprovementProposal": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-SelfImprovementProposal@v1.0. Signed upgrade proposal submitted to SelfImprovementAdmissionGate.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "proposer_principal": { "type": "PrincipalId", "required": true },
+            "proposer_cap_token_chain": { "type": "CapabilityToken[]", "required": true },
+            "target_layer": { "type": "uint8", "required": true },
+            "target_subsystems": { "type": "string[]", "required": true },
+            "affected_packages": { "type": "string[]", "required": true },
+            "touches_axioms": { "type": "boolean", "required": true },
+            "touches_root_keys": { "type": "boolean", "required": true },
+            "elevation_requested": { "type": "boolean", "required": true },
+            "requested_autonomy_tier": { "type": "AutonomyTier | null", "required": true },
+            "requested_capabilities": { "type": "string[]", "required": true },
+            "current_capability_ceiling": { "type": "string[]", "required": true },
+            "target_lattice_scope": { "type": "LatticeScopeDescriptor", "required": true },
+            "has_normative_claims": { "type": "boolean", "required": true },
+            "artifact_digest": { "type": "ContentDigest", "required": true },
+            "replay_benchmark_digest": { "type": "ContentDigest", "required": true },
+            "required_proof_kinds": { "type": "ProofKind[]", "required": true },
+            "speculative_branch_id": { "type": "string", "required": true },
+            "prev_audit_digest": { "type": "ContentDigest", "required": true },
+            "proposal_digest": { "type": "ContentDigest", "required": true },
+            "proposer_signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "AdmissionContext": {
+          "kind": "struct",
+          "description": "Verified snapshot context supplied to AdmitSelfImprovement.",
+          "fields": {
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "committed_merkle_roots": { "type": "ContentDigest[]", "required": true },
+            "trusted_verifiers": { "type": "TrustedVerifierRegistry", "required": true },
+            "consumed_quorum_nonces": { "type": "ContentDigest[]", "required": true },
+            "expected_prev_audit_digest": { "type": "ContentDigest", "required": true },
+            "l0_package_registry": { "type": "string[]", "required": true },
+            "kernel_principal": { "type": "PrincipalId", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "AdmissionReceipt": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-AdmissionReceipt@v1.0. Kernel-signed acceptance record advancing audit chain.",
+          "fields": {
+            "admission_id": { "type": "string", "required": true },
+            "proposal_digest": { "type": "ContentDigest", "required": true },
+            "decision": { "type": "ADMITTED", "required": true },
+            "admitted_layer": { "type": "uint8", "required": true },
+            "axiom_verdicts": { "type": "AxiomVerdict[8]", "required": true },
+            "verified_proof_digests": { "type": "ContentDigest[]", "required": true },
+            "verified_quorum_digests": { "type": "ContentDigest[]", "required": true },
+            "new_audit_digest": { "type": "ContentDigest", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "kernel_principal": { "type": "PrincipalId", "required": true },
+            "kernel_signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "AdmissionRejection": {
+          "kind": "struct",
+          "description": "Canonical URN OC-SCHEMA-TCB-AdmissionRejection@v1.0. Kernel-signed rejection record preserving audit continuity.",
+          "fields": {
+            "rejection_id": { "type": "string", "required": true },
+            "proposal_digest": { "type": "ContentDigest", "required": true },
+            "decision": { "type": "REJECTED", "required": true },
+            "veto_axioms": { "type": "AxiomVerdict[]", "required": true },
+            "error_codes": { "type": "string[]", "required": true },
+            "new_audit_digest": { "type": "ContentDigest", "required": true },
+            "issued_at_tx": { "type": "uint64", "required": true },
+            "kernel_principal": { "type": "PrincipalId", "required": true },
+            "kernel_signature": { "type": "SignatureEnvelope", "required": true }
+          }
+        },
+        "AdmissionDecision": {
+          "kind": "union",
+          "description": "Discriminated union returned by AdmitSelfImprovement.",
+          "variants": ["AdmissionReceipt", "AdmissionRejection"]
+        },
+        "VerifyQuorumInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyQuorumAttestation.",
+          "fields": {
+            "attestation": { "type": "QuorumAttestation", "required": true },
+            "expected_ceremony_kind": { "type": "CeremonyKind", "required": true },
+            "expected_target_digest": { "type": "ContentDigest", "required": true },
+            "root_key_set": { "type": "RootKeySet", "required": true },
+            "consumed_nonces": { "type": "ContentDigest[]", "required": true },
+            "revocation_frontier": { "type": "RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true }
+          }
+        },
+        "QuorumVerificationResult": {
+          "kind": "struct",
+          "description": "Deterministic verification output from VerifyQuorumAttestation.",
+          "fields": {
+            "valid": { "type": "boolean", "required": true },
+            "distinct_root_signers": { "type": "uint16", "required": true },
+            "signer_ids": { "type": "string[]", "required": true },
+            "threshold_m": { "type": "uint16", "required": true },
+            "ceremony_kind": { "type": "CeremonyKind", "required": true },
+            "attestation_digest": { "type": "ContentDigest", "required": true }
+          }
+        },
+        "EvaluateAxiomsInput": {
+          "kind": "struct",
+          "description": "Input payload for EvaluateConstitutionalAxioms.",
+          "fields": {
+            "target_digest": { "type": "ContentDigest", "required": true },
+            "canonical_inputs": { "type": "AxiomEvalContext", "required": true },
+            "kernel_principal": { "type": "PrincipalId", "required": true },
+            "now_tx": { "type": "uint64", "required": true }
+          }
+        },
+        "AdmitSelfImprovementInput": {
+          "kind": "struct",
+          "description": "Input payload for AdmitSelfImprovement.",
+          "fields": {
+            "proposal": { "type": "SelfImprovementProposal", "required": true },
+            "proof_receipts": { "type": "ProofReceipt[]", "required": true },
+            "quorum_attestations": { "type": "QuorumAttestation[]", "required": true },
+            "admission_context": { "type": "AdmissionContext", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-TCB-QUORUM-VERIFIED",
+          "name": "QuorumVerified",
+          "payload_type": "QuorumVerificationResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an M-of-N HUMAN_ROOT QuorumAttestation verifies and consumes its nonce."
+        },
+        {
+          "event_id": "OC-EVT-TCB-AXIOMS-EVALUATED",
+          "name": "ConstitutionalAxiomsEvaluated",
+          "payload_type": "AxiomEvaluationBundle",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted after conjunctive evaluation of AXIOM-TCB-01..08."
+        },
+        {
+          "event_id": "OC-EVT-TCB-ADMISSION-ACCEPTED",
+          "name": "SelfImprovementAdmitted",
+          "payload_type": "AdmissionReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when SelfImprovementAdmissionGate admits a proposal and advances the audit chain."
+        },
+        {
+          "event_id": "OC-EVT-TCB-ADMISSION-REJECTED",
+          "name": "SelfImprovementRejected",
+          "payload_type": "AdmissionRejection",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when SelfImprovementAdmissionGate vetoes a proposal and records rejection in the audit chain."
+        }
+      ],
+      "invariants": [
+        "INV-TCB-001",
+        "INV-TCB-002",
+        "INV-TCB-006",
+        "INV-TCB-007",
+        "INV-TCB-008",
+        "INV-TCB-009",
+        "INV-TCB-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": false,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "tcb-quorum-offline"
+      }
+    }
+  ]
+}

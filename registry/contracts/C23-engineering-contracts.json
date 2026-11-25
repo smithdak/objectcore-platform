@@ -1,0 +1,462 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C23",
+  "owner_subsystem": "S23",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-ENG-001",
+      "title": "Proof-Gated Spec/Code Evolution & Parallel Workstream Workflow",
+      "owner_subsystem": "S23",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Governs autonomous engineering execution over S02 SpecNode/ADREdge/TaskNode hypergraphs and S03 EngineeringFSM (OC-FSM-ENGINEERING), enforcing Kahn acyclicity, additive/codec contract compatibility, S04 ProofBundle attestation, TCB non-interference, dogfood shadow validation, and S21 OutcomeTelemetryEvent emission.",
+      "operations": [
+        {
+          "name": "ProposeSpecOrADR",
+          "description": "Forks an isolated S02::SpeculativeBranch via S07::SimulateBranchAction, commits SpecNode and ADREdge assertions, and instantiates OC-FSM-ENGINEERING at SPEC_BRANCH (ENG-T01).",
+          "capability_required": "OC-CAP-ENG-BRANCH",
+          "input_type": "ProposeSpecInput",
+          "output_type": "EngineeringProposalResult",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-BRANCH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_TCB_INTERFERENCE",
+              "description": "SpecNode targets layer 0 or immutable L0 package scope without human quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_INVALID_TRANSITION",
+              "description": "S03 OC-FSM-ENGINEERING failed ENG-T01 instantiation or transition.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-ENG-BRANCH, lattice_scope, resource_scope, root_key_set, revocation_frontier, now_tx, now_utc_ms) verifies",
+            "spec_node.target_layer >= 1"
+          ],
+          "postconditions": [
+            "Commits SpecNode and ADREdge onto isolated S02::SpeculativeBranch with zero trunk mutation"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ScheduleParallelWorkstreams",
+          "description": "Runs Kahn DAG acyclicity over TaskNode DependencyEdges, verifies disjoint package ownership, evaluates S05::EvaluateSymbolicGate and S05::ComputeCausalDecision, and advances ENG-T03 to PARALLEL_IMPLEMENT.",
+          "capability_required": "OC-CAP-ENG-SCHEDULE",
+          "input_type": "ScheduleWorkstreamsInput",
+          "output_type": "WorkstreamScheduleDirective",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-SCHEDULE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_DEPENDENCY_CYCLE_DETECTED",
+              "description": "Kahn topological check detected a dependency cycle or potential inversion across TaskNodes.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_INVALID_TRANSITION",
+              "description": "ENG-T03 STRUCTURAL_SCHEMA guard failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S05::EvaluateSymbolicGate admits disjoint non-cyclic TaskNode waves",
+            "All TaskNode package scopes are mutually disjoint"
+          ],
+          "postconditions": [
+            "Emits deterministic wave-ordered WorkstreamScheduleDirective and advances OC-FSM-ENGINEERING to PARALLEL_IMPLEMENT"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyEngineeringBranch",
+          "description": "Compiles and verifies the four required promotion proofs (acyclicity, additive/codec compatibility, verification suite S04::ProofBundle, and TCB non-interference via S01::AdmitSelfImprovement) driving ENG-T04/ENG-T06 (or ENG-T05 retry on counterexample).",
+          "capability_required": "OC-CAP-ENG-VERIFY",
+          "input_type": "VerifyEngineeringInput",
+          "output_type": "EngineeringProofResult",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-VERIFY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_DEPENDENCY_CYCLE_DETECTED",
+              "description": "Spec/module graph contains a directed cycle or layer inversion.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_CONTRACT_INCOMPATIBLE",
+              "description": "Contract change violates additive-only evolution or lacks bidirectional Codec proof on major bump.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_PROOF_ATTESTATION_FAILED",
+              "description": "S04::VerifyProofBundle or S01::VerifyProofReceipt rejected required receipts.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_TCB_INTERFERENCE",
+              "description": "S01::AdmitSelfImprovement rejected proposal for L0 TCB interference.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S04::AssembleProofBundle includes STRUCTURAL_SCHEMA, MIGRATION_CODEC, FSM_STATIC, and TCB_FORMAL_SPEC receipts",
+            "verifier_principal.id != proposer_principal_id"
+          ],
+          "postconditions": [
+            "Advances OC-FSM-ENGINEERING to DOGFOOD_SHADOW on pass or emits CounterexampleWitness via ENG-T05"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RunDogfoodShadow",
+          "description": "Validates the candidate branch on objectcore.ai shadow preview via S07::ExecuteQuery and S04::VerifyEdgeRenderProbe, advancing ENG-T08 to GATE_CHECK (or ENG-T07/ENG-T11 on drift).",
+          "capability_required": "OC-CAP-ENG-SHADOW",
+          "input_type": "DogfoodShadowInput",
+          "output_type": "DogfoodShadowResult",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-SHADOW capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_DOGFOOD_SHADOW_DRIFT",
+              "description": "Shadow S04::VerifyEdgeRenderProbe or S07::ExecuteQuery detected render or parity drift.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "S03 instance is in DOGFOOD_SHADOW state",
+            "S04::VerifyEdgeRenderProbe evaluates shadow EdgeRenderEnvelope cleanly"
+          ],
+          "postconditions": [
+            "Advances OC-FSM-ENGINEERING to GATE_CHECK via ENG-T08 or triggers ENG-T07/ENG-T11 rollback"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "PromoteEngineeringChange",
+          "description": "Evaluates S21::EvaluateAutonomyBudget and S05::EvaluateAutonomyPolicy; if ADMIT_AUTONOMOUS commits ENG-T10 via S07::ExecuteAct + S02::ResolveAndMerge, otherwise emits S21::ApprovalRequest to S09 Mission Control.",
+          "capability_required": "OC-CAP-ENG-PROMOTE",
+          "input_type": "PromoteEngineeringInput",
+          "output_type": "EngineeringPromotionReceipt",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-PROMOTE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_BUDGET_ESCALATION_REQUIRED",
+              "description": "AutonomyBudget or blast-radius threshold requires HMC quorum sign-off.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_MERGE_CONFLICT",
+              "description": "S02::ResolveAndMerge aborted due to unresolved ConflictBundle.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_INVALID_TRANSITION",
+              "description": "ENG-T10 ProofCarryingGuard rejected promotion.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S03 instance is in GATE_CHECK with verified ProofBundle and S01::AdmissionReceipt",
+            "S21::EvaluateAutonomyBudget returns ADMIT_AUTONOMOUS or valid S09 SIGNOFF_ATTESTATION is attached"
+          ],
+          "postconditions": [
+            "Commits S07::ExecuteAct and merges branch cleanly onto target branch at PROMOTED terminal state"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RecordEngineeringMemoryAndTelemetry",
+          "description": "Persists PII-free procedural/episodic lessons into S08::WriteMemoryEntry and emits S21::OutcomeTelemetryEvent via S21::EmitOutcomeTelemetry for decoupled S26 observation.",
+          "capability_required": "OC-CAP-ENG-TELEMETRY",
+          "input_type": "RecordEngTelemetryInput",
+          "output_type": "S21::OutcomeTelemetryEvent",
+          "errors": [
+            {
+              "code": "E_ENG_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-ENG-TELEMETRY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_ENG_PROOF_ATTESTATION_FAILED",
+              "description": "Attached memory or telemetry proof failed S01 verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S08::WriteMemoryEntry receives PII-free S05::ContextVector and provenance tx_commit"
+          ],
+          "postconditions": [
+            "Emits signed S21::OutcomeTelemetryEvent and updates bounded S08 engineering memory"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "EngineeringWorkstreamState": {
+          "kind": "enum",
+          "description": "Nine states of EngineeringFSM (OC-FSM-ENGINEERING) verified by S03.",
+          "variants": [
+            "PROPOSED",
+            "SPEC_BRANCH",
+            "PARALLEL_IMPLEMENT",
+            "PROOF_VERIFY",
+            "DOGFOOD_SHADOW",
+            "GATE_CHECK",
+            "PROMOTED",
+            "ROLLED_BACK",
+            "ABANDONED"
+          ]
+        },
+        "SpecNode": {
+          "kind": "struct",
+          "description": "Hypergraph specification node anchored in S02.",
+          "fields": {
+            "node_id": { "type": "S02::NodeId", "required": true },
+            "spec_path": { "type": "string", "required": true },
+            "target_subsystem": { "type": "string", "required": true },
+            "target_layer": { "type": "uint8", "required": true },
+            "contract_semver": { "type": "string", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ADREdge": {
+          "kind": "struct",
+          "description": "N-ary Architecture Decision Record hyperedge linking decision, affected specs, and rationale.",
+          "fields": {
+            "edge_id": { "type": "S02::EdgeId", "required": true },
+            "decision_node_id": { "type": "S02::NodeId", "required": true },
+            "affected_spec_nodes": { "type": "S02::NodeId[]", "required": true },
+            "superseded_adr_nodes": { "type": "S02::NodeId[]", "required": true },
+            "rationale_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "TaskNode": {
+          "kind": "struct",
+          "description": "Disjoint package-scoped parallel workstream task node in S02.",
+          "fields": {
+            "task_id": { "type": "string", "required": true },
+            "node_id": { "type": "S02::NodeId", "required": true },
+            "owned_packages": { "type": "string[]", "required": true },
+            "depends_on_task_ids": { "type": "string[]", "required": true },
+            "wave_index": { "type": "uint16", "required": true }
+          }
+        },
+        "ProposeSpecInput": {
+          "kind": "struct",
+          "description": "Input payload for ProposeSpecOrADR.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "spec_node": { "type": "SpecNode", "required": true },
+            "adr_edge": { "type": "ADREdge", "required": true },
+            "simulate_request": { "type": "S07::SimulateBranchActionRequest", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EngineeringProposalResult": {
+          "kind": "struct",
+          "description": "Result of ProposeSpecOrADR pinning speculative branch and EngineeringFSM instance.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "state": { "type": "EngineeringWorkstreamState", "required": true },
+            "simulation_envelope": { "type": "S07::DeterministicResponseEnvelope", "required": true },
+            "simulation_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ScheduleWorkstreamsInput": {
+          "kind": "struct",
+          "description": "Input payload for ScheduleParallelWorkstreams.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "tasks": { "type": "TaskNode[]", "required": true },
+            "symbolic_gate_input": { "type": "S05::SymbolicGateInput", "required": true },
+            "causal_decision_input": { "type": "S05::ComputeCausalDecisionInput", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "WorkstreamScheduleDirective": {
+          "kind": "struct",
+          "description": "Verified acyclic wave schedule returned by ScheduleParallelWorkstreams.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "acyclic_verified": { "type": "boolean", "required": true },
+            "ordered_tasks": { "type": "TaskNode[]", "required": true },
+            "causal_directive": { "type": "S05::RankedDecisionDirective", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true }
+          }
+        },
+        "VerifyEngineeringInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyEngineeringBranch.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "assemble_bundle_input": { "type": "S04::AssembleProofBundleInput", "required": true },
+            "tcb_admission_input": { "type": "S01::AdmitSelfImprovementInput", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EngineeringProofResult": {
+          "kind": "struct",
+          "description": "Combined proof verification and TCB non-interference output.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "passed": { "type": "boolean", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "bundle_verification": { "type": "S04::ProofBundleVerificationResult", "required": true },
+            "tcb_admission": { "type": "S01::AdmissionDecision", "required": true },
+            "counterexamples": { "type": "S04::CounterexampleWitness[]", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true }
+          }
+        },
+        "DogfoodShadowInput": {
+          "kind": "struct",
+          "description": "Input payload for RunDogfoodShadow.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "query_request": { "type": "S07::QueryVerbRequest", "required": true },
+            "edge_probe_input": { "type": "S04::VerifyEdgeRenderInput", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DogfoodShadowResult": {
+          "kind": "struct",
+          "description": "Shadow dogfood validation result without direct S06 imports.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "shadow_passed": { "type": "boolean", "required": true },
+            "edge_verification": { "type": "S04::EdgeVerificationResult", "required": true },
+            "query_envelope": { "type": "S07::DeterministicResponseEnvelope", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true }
+          }
+        },
+        "PromoteEngineeringInput": {
+          "kind": "struct",
+          "description": "Input payload for PromoteEngineeringChange.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "budget_eval_input": { "type": "S21::BudgetEvaluationInput", "required": true },
+            "autonomy_eval_input": { "type": "S05::EvaluateAutonomyInput", "required": true },
+            "act_request": { "type": "S07::ActVerbRequest", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EngineeringPromotionReceipt": {
+          "kind": "struct",
+          "description": "Final promotion or HMC escalation receipt for an engineering change.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "final_state": { "type": "EngineeringWorkstreamState", "required": true },
+            "budget_verdict": { "type": "S21::BudgetEvaluationResult", "required": true },
+            "autonomy_decision": { "type": "S05::AutonomyGovernanceDecision", "required": true },
+            "act_response": { "type": "S07::ActVerbResponse | null", "required": true },
+            "approval_request": { "type": "S21::ApprovalRequest | null", "required": true }
+          }
+        },
+        "RecordEngTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for RecordEngineeringMemoryAndTelemetry.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "memory_write": { "type": "S08::WriteMemoryEntryRequest", "required": true },
+            "telemetry_input": { "type": "S21::EmitOutcomeTelemetryInput", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-ENG-BRANCH-PROPOSED",
+          "name": "EngineeringBranchProposed",
+          "payload_type": "EngineeringProposalResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ProposeSpecOrADR forks a SpeculativeBranch and enters SPEC_BRANCH."
+        },
+        {
+          "event_id": "OC-EVT-ENG-WORKSTREAMS-SCHEDULED",
+          "name": "EngineeringWorkstreamsScheduled",
+          "payload_type": "WorkstreamScheduleDirective",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when Kahn acyclicity passes and TaskNodes enter PARALLEL_IMPLEMENT."
+        },
+        {
+          "event_id": "OC-EVT-ENG-PROOFS-VERIFIED",
+          "name": "EngineeringProofsVerified",
+          "payload_type": "EngineeringProofResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when all 4 promotion proof classes and TCB non-interference pass."
+        },
+        {
+          "event_id": "OC-EVT-ENG-SHADOW-VALIDATED",
+          "name": "EngineeringShadowValidated",
+          "payload_type": "DogfoodShadowResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when objectcore.ai dogfood shadow probing passes cleanly."
+        },
+        {
+          "event_id": "OC-EVT-ENG-CHANGE-PROMOTED",
+          "name": "EngineeringChangePromoted",
+          "payload_type": "EngineeringPromotionReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ENG-T10 merges the verified branch into PROMOTED."
+        },
+        {
+          "event_id": "OC-EVT-ENG-TELEMETRY-EMITTED",
+          "name": "EngineeringTelemetryEmitted",
+          "payload_type": "S21::OutcomeTelemetryEvent",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when engineering writes bounded S08 memory and emits S21::OutcomeTelemetryEvent."
+        }
+      ],
+      "invariants": [
+        "INV-ENG-001",
+        "INV-ENG-002",
+        "INV-ENG-003",
+        "INV-ENG-004",
+        "INV-ENG-005",
+        "INV-ENG-006",
+        "INV-ENG-007",
+        "INV-ENG-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

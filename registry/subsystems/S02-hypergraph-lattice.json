@@ -1,0 +1,63 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S02",
+  "code": "OC-HYPERGRAPH",
+  "name": "Bi-Temporal Hypergraph & 4D BRLC Product Lattice",
+  "description": "Layer-1 append-only bi-temporal (tx_time, valid_time) n-ary hypergraph, 4D Brand x Region x Locale x Channel product-lattice meet resolver, and Copy-on-Write Merkle-DAG speculative branching with fail-closed semantic conflict detection.",
+  "layer": 1,
+  "milestone": "M1",
+  "requirement_refs": [
+    "R1.1",
+    "R4.1",
+    "R4.8"
+  ],
+  "spec_doc": "spec/02-bitemporal-hypergraph-lattice.md",
+  "owned_target_packages": [
+    "packages/@objectcore/hypergraph-core",
+    "packages/@objectcore/lattice-core"
+  ],
+  "dependencies": [
+    "S01"
+  ],
+  "exports": [
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-GRAPH-003"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "PrincipalId",
+        "CapabilityToken",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "VerifySignature",
+        "VerifyCapability",
+        "ComputeCanonicalDigest"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-GRAPH-001",
+    "INV-GRAPH-002",
+    "INV-GRAPH-003",
+    "INV-GRAPH-004",
+    "INV-GRAPH-005",
+    "INV-GRAPH-006",
+    "INV-GRAPH-007",
+    "INV-GRAPH-008",
+    "INV-GRAPH-009",
+    "INV-GRAPH-010"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L1-core-ring"
+  }
+}

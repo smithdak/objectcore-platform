@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-007",
+  "title": "S16 Umbraco Equal-Class DXP Adapter",
+  "description": "Implements zero-privilege DXPAdapterContract for Umbraco sources into canonical IR in adapters/@objectcore/dxp-umbraco.",
+  "wave": 4,
+  "owner_subsystem": "S16",
+  "owned_paths": [
+    "adapters/@objectcore/dxp-umbraco"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-003"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-003"
+  ],
+  "contracts_produced": [
+    "OC-CTR-DXP-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-DXP-002"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

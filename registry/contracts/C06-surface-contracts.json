@@ -1,0 +1,570 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C06",
+  "owner_subsystem": "S06",
+  "spec_doc": "spec/06-dual-surface-compiler.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-SURF-001",
+      "title": "Human Surface Compiler & OC-REG-SURFACE-COMPILER Port",
+      "owner_subsystem": "S06",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Compiles a single authoritative (S02::ResolvedProjection, S05::RankedDecisionDirective) pair into framework-agnostic HumanExperienceIR carrying embedded S04::VerifiableArtifactIR, claim disclosures, and interactive affordances, and hosts the OC-REG-SURFACE-COMPILER plugin port.",
+      "operations": [
+        {
+          "name": "CompileHumanSurface",
+          "description": "Deterministically compiles HumanExperienceIR from a pinned S02::ResolvedProjection and S05::RankedDecisionDirective.",
+          "capability_required": "OC-CAP-SURF-COMPILE",
+          "input_type": "CompileHumanSurfaceInput",
+          "output_type": "HumanExperienceIR",
+          "errors": [
+            {
+              "code": "E_SURF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SURF-COMPILE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_INVALID_PROJECTION_INPUT",
+              "description": "ResolvedProjection failed digest or structural integrity verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_DIRECTIVE_COORD_MISMATCH",
+              "description": "RankedDecisionDirective tx_commit_hash or target_coord mismatches ResolvedProjection.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_COMPILER_PLUGIN_NOT_FOUND",
+              "description": "Requested compiler_plugin_id is not registered in S14 OC-REG-SURFACE-COMPILER.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_COMPILER_PLUGIN_INCOMPATIBLE",
+              "description": "Resolved surface compiler plugin failed compatibility or purity checks.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-SURF-COMPILE, projection.target_coord, eval_time) verifies",
+            "directive.tx_commit_hash == projection.tx_commit_hash and directive.target_coord == projection.target_coord"
+          ],
+          "postconditions": [
+            "Emits framework-agnostic HumanExperienceIR with embedded S04::VerifiableArtifactIR (pure pre-render token/box-model bounds; live runtime PoP viewport reflow, CWV, and rendered DOM contrast remain S04::VerifyEdgeRenderProbe responsibility) and canonical human_ir_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RegisterSurfaceCompilerPlugin",
+          "description": "Registers a pure surface emitter plugin under OC-REG-SURFACE-COMPILER.",
+          "capability_required": "OC-CAP-SURF-COMPILER-REGISTER",
+          "input_type": "RegisterSurfaceCompilerInput",
+          "output_type": "SurfaceCompilerRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_SURF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-SURF-COMPILER-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_COMPILER_PLUGIN_INCOMPATIBLE",
+              "description": "Plugin fails purity or contract compatibility bounds.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-SURF-COMPILER-REGISTER, global_scope, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Registers immutable plugin descriptor under OC-REG-SURFACE-COMPILER"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "SurfaceTargetKind": {
+          "kind": "enum",
+          "description": "Target surface class emitted by a dual-surface compiler plugin.",
+          "variants": [
+            "HUMAN_EXPERIENCE",
+            "AGENT_SURFACE"
+          ]
+        },
+        "ExperienceComponentNode": {
+          "kind": "struct",
+          "description": "Framework-agnostic UI component node projected from S02 hypergraph entities.",
+          "fields": {
+            "component_id": { "type": "string", "required": true },
+            "component_kind": { "type": "string", "required": true },
+            "source_node_id": { "type": "S02::NodeId", "required": true },
+            "props": { "type": "S02::CanonicalMap", "required": true },
+            "slot_children": { "type": "string[]", "required": true },
+            "token_bindings": { "type": "S04::DesignTokenBinding[]", "required": true }
+          }
+        },
+        "HumanAffordanceSpec": {
+          "kind": "struct",
+          "description": "Interactive human UI affordance paired 1:1 with an AgentAffordanceContract.",
+          "fields": {
+            "affordance_id": { "type": "string", "required": true },
+            "action_id": { "type": "string", "required": true },
+            "aria_role": { "type": "string", "required": true },
+            "accessible_label": { "type": "string", "required": true },
+            "required_cap_action": { "type": "string", "required": true },
+            "human_root_only": { "type": "boolean", "required": true },
+            "focus_tab_index": { "type": "int32", "required": true }
+          }
+        },
+        "ClaimDisclosureNode": {
+          "kind": "struct",
+          "description": "UI evidence disclosure anchor linked to a verified S02 ClaimNode.",
+          "fields": {
+            "claim_id": { "type": "S02::NodeId", "required": true },
+            "claim_digest": { "type": "S01::ContentDigest", "required": true },
+            "evidence_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "display_component_id": { "type": "string", "required": true }
+          }
+        },
+        "HumanExperienceIR": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-SURF-HumanExperienceIR@v1.0. Pure framework-agnostic human experience tree.",
+          "extensible": true,
+          "fields": {
+            "experience_id": { "type": "string", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "directive_digest": { "type": "S01::ContentDigest", "required": true },
+            "layout_tree": { "type": "ExperienceComponentNode[]", "required": true },
+            "interactive_affordances": { "type": "HumanAffordanceSpec[]", "required": true },
+            "claim_disclosures": { "type": "ClaimDisclosureNode[]", "required": true },
+            "verifiable_ir": { "type": "S04::VerifiableArtifactIR", "required": true },
+            "provenance_summary": { "type": "S02::ProvenanceTrace[]", "required": true },
+            "human_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "CompileHumanSurfaceInput": {
+          "kind": "struct",
+          "description": "Input payload for CompileHumanSurface.",
+          "fields": {
+            "projection": { "type": "S02::ResolvedProjection", "required": true },
+            "directive": { "type": "S05::RankedDecisionDirective", "required": true },
+            "conformance_level": { "type": "S04::ConformanceLevel", "required": true },
+            "compiler_plugin_id": { "type": "string | null", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RegisterSurfaceCompilerInput": {
+          "kind": "struct",
+          "description": "Input payload for RegisterSurfaceCompilerPlugin.",
+          "fields": {
+            "plugin_id": { "type": "string", "required": true },
+            "target_kind": { "type": "SurfaceTargetKind", "required": true },
+            "semver": { "type": "string", "required": true },
+            "pure_emitter_digest": { "type": "S01::ContentDigest", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SurfaceCompilerRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Immutable receipt confirming registration under OC-REG-SURFACE-COMPILER.",
+          "fields": {
+            "plugin_id": { "type": "string", "required": true },
+            "target_kind": { "type": "SurfaceTargetKind", "required": true },
+            "plugin_digest": { "type": "S01::ContentDigest", "required": true },
+            "registered_at_tx": { "type": "uint64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-SURF-HUMAN-COMPILED",
+          "name": "HumanSurfaceCompiled",
+          "payload_type": "HumanExperienceIR",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when HumanExperienceIR is compiled from an authoritative snapshot and directive."
+        }
+      ],
+      "invariants": [
+        "INV-SURF-001",
+        "INV-SURF-002",
+        "INV-SURF-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-SURF-002",
+      "title": "Deterministic Agent Surface Compiler",
+      "owner_subsystem": "S06",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Compiles the identical authoritative (S02::ResolvedProjection, S05::RankedDecisionDirective) pair into bit-deterministic, canonical-sorted AgentSurfaceIR consumed directly by S07 native agent protocols.",
+      "operations": [
+        {
+          "name": "CompileAgentSurface",
+          "description": "Compiles bit-deterministic canonical AgentSurfaceIR sorted by entity, affordance, claim, and guard identifiers.",
+          "capability_required": "OC-CAP-SURF-COMPILE",
+          "input_type": "CompileAgentSurfaceInput",
+          "output_type": "AgentSurfaceIR",
+          "errors": [
+            {
+              "code": "E_SURF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-SURF-COMPILE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_INVALID_PROJECTION_INPUT",
+              "description": "ResolvedProjection failed integrity verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_DIRECTIVE_COORD_MISMATCH",
+              "description": "RankedDecisionDirective tx_commit_hash or target_coord mismatches ResolvedProjection.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_AGENT_NONDETERMINISTIC",
+              "description": "Canonical encoding via S01::ComputeCanonicalDigest detected non-deterministic field ordering or non-finite numbers.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_COMPILER_PLUGIN_NOT_FOUND",
+              "description": "Requested compiler_plugin_id is not registered in S14 OC-REG-SURFACE-COMPILER.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-SURF-COMPILE, projection.target_coord, eval_time) verifies",
+            "directive.tx_commit_hash == projection.tx_commit_hash and directive.target_coord == projection.target_coord"
+          ],
+          "postconditions": [
+            "canonical_entities, typed_capabilities, claim_evidence_graph, and policy_constraints are canonically sorted with deterministic agent_ir_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "CanonicalAgentEntity": {
+          "kind": "struct",
+          "description": "Canonically ordered entity projection inside AgentSurfaceIR.",
+          "fields": {
+            "node_id": { "type": "S02::NodeId", "required": true },
+            "assertion_digest": { "type": "S01::ContentDigest", "required": true },
+            "node_kind": { "type": "string", "required": true },
+            "structured_payload": { "type": "S02::CanonicalMap", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true }
+          }
+        },
+        "AgentAffordanceContract": {
+          "kind": "struct",
+          "description": "Typed machine-callable capability affordance exposed to agents.",
+          "fields": {
+            "affordance_id": { "type": "string", "required": true },
+            "action_id": { "type": "string", "required": true },
+            "required_cap_action": { "type": "string", "required": true },
+            "input_schema_digest": { "type": "S01::ContentDigest", "required": true },
+            "output_schema_digest": { "type": "S01::ContentDigest", "required": true },
+            "supports_dry_run": { "type": "boolean", "required": true },
+            "blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "human_root_only": { "type": "boolean", "required": true }
+          }
+        },
+        "AgentClaimBinding": {
+          "kind": "struct",
+          "description": "Machine-readable claim and evidence digest binding in AgentSurfaceIR.",
+          "fields": {
+            "claim_id": { "type": "S02::NodeId", "required": true },
+            "claim_digest": { "type": "S01::ContentDigest", "required": true },
+            "evidence_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true }
+          }
+        },
+        "AgentPolicyGuard": {
+          "kind": "struct",
+          "description": "Autonomy tier and policy guard constraint projected onto AgentSurfaceIR.",
+          "fields": {
+            "guard_id": { "type": "string", "required": true },
+            "autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true },
+            "requires_human_signoff": { "type": "boolean", "required": true }
+          }
+        },
+        "AgentSurfaceIR": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-SURF-AgentSurfaceIR@v1.0. Bit-deterministic canonical representation consumed by S07 native agent protocols.",
+          "extensible": true,
+          "fields": {
+            "surface_id": { "type": "string", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "directive_digest": { "type": "S01::ContentDigest", "required": true },
+            "canonical_profile": { "type": "S01::CanonicalProfile", "required": true },
+            "canonical_entities": { "type": "CanonicalAgentEntity[]", "required": true },
+            "typed_capabilities": { "type": "AgentAffordanceContract[]", "required": true },
+            "claim_evidence_graph": { "type": "AgentClaimBinding[]", "required": true },
+            "policy_constraints": { "type": "AgentPolicyGuard[]", "required": true },
+            "agent_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "CompileAgentSurfaceInput": {
+          "kind": "struct",
+          "description": "Input payload for CompileAgentSurface.",
+          "fields": {
+            "projection": { "type": "S02::ResolvedProjection", "required": true },
+            "directive": { "type": "S05::RankedDecisionDirective", "required": true },
+            "canonical_profile": { "type": "S01::CanonicalProfile", "required": true },
+            "compiler_plugin_id": { "type": "string | null", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-SURF-AGENT-COMPILED",
+          "name": "AgentSurfaceCompiled",
+          "payload_type": "AgentSurfaceIR",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when canonical AgentSurfaceIR is compiled deterministically."
+        }
+      ],
+      "invariants": [
+        "INV-SURF-001",
+        "INV-SURF-003",
+        "INV-SURF-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-SURF-003",
+      "title": "Cross-Surface Parity Emitter & S04 Proof Orchestrator",
+      "owner_subsystem": "S06",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Compiles both HumanExperienceIR and AgentSurfaceIR from one snapshot, verifies exact claim, affordance, and policy bijections, invokes S04 design/a11y and claim-closure compilers, and emits CrossSurfaceParityProof with PARITY_CERT (OC-PROOF-SURFACE-PARITY).",
+      "operations": [
+        {
+          "name": "CompileAndProveDualSurface",
+          "description": "Atomically compiles HumanExperienceIR and AgentSurfaceIR, proves claim/affordance/policy bijection, executes S04 design/a11y + claim closure proofs, and assembles DualSurfaceCompilationBundle.",
+          "capability_required": "OC-CAP-SURF-PROVE",
+          "input_type": "CompileDualSurfaceInput",
+          "output_type": "DualSurfaceCompilationBundle",
+          "errors": [
+            {
+              "code": "E_SURF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-SURF-PROVE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_INVALID_PROJECTION_INPUT",
+              "description": "ResolvedProjection failed integrity check.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_DIRECTIVE_COORD_MISMATCH",
+              "description": "RankedDecisionDirective tx_commit_hash or target_coord mismatches ResolvedProjection.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_AGENT_NONDETERMINISTIC",
+              "description": "AgentSurfaceIR canonicalization failed determinism check.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_CLAIM_PARITY_DRIFT",
+              "description": "Human claim disclosures and Agent claim bindings do not form an exact bijection.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_AFFORDANCE_DRIFT",
+              "description": "Human interactive affordances and Agent capability contracts diverge.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_POLICY_PARITY_DRIFT",
+              "description": "Policy guards or human_root_only constraints diverge across surfaces.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_PROOF_GATE_FAILED",
+              "description": "S04 design/a11y, claim closure, or ProofBundle assembly failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-SURF-PROVE, projection.target_coord, eval_time) verifies",
+            "verifier_principal.id != proposer_principal_id"
+          ],
+          "postconditions": [
+            "Emits CrossSurfaceParityProof with PARITY_CERT (OC-PROOF-SURFACE-PARITY) receipt and complete S04::ProofBundle"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyCrossSurfaceParity",
+          "description": "Verifies claim, affordance, and policy bijection between an existing HumanExperienceIR and AgentSurfaceIR pair.",
+          "capability_required": "OC-CAP-SURF-READ",
+          "input_type": "VerifyParityInput",
+          "output_type": "CrossSurfaceParityProof",
+          "errors": [
+            {
+              "code": "E_SURF_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-SURF-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_CLAIM_PARITY_DRIFT",
+              "description": "Claim sets differ across HumanExperienceIR and AgentSurfaceIR.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_AFFORDANCE_DRIFT",
+              "description": "Action affordances or capability bindings differ across surfaces.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_POLICY_PARITY_DRIFT",
+              "description": "Human-root-only or policy guard constraints differ across surfaces.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_DIRECTIVE_COORD_MISMATCH",
+              "description": "HumanExperienceIR and AgentSurfaceIR diverge on tx_commit_hash, target_coord, or directive_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_SURF_PROOF_GATE_FAILED",
+              "description": "Verification separation-of-duties precondition (verifier_principal.id != proposer_principal_id) or parity proof gate failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-SURF-READ, human_ir.target_coord, eval_time) verifies",
+            "verifier_principal.id != proposer_principal_id",
+            "human_ir.tx_commit_hash == agent_ir.tx_commit_hash and human_ir.target_coord == agent_ir.target_coord and human_ir.directive_digest == agent_ir.directive_digest"
+          ],
+          "postconditions": [
+            "Cryptographically pins both HumanExperienceIR and AgentSurfaceIR to the identical RankedDecisionDirective via directive_digest and returns CrossSurfaceParityProof with PARITY_CERT ProofReceipt"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "CrossSurfaceParityProof": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-SURF-CrossSurfaceParityProof@v1.0. Cryptographic parity certificate binding HumanExperienceIR and AgentSurfaceIR.",
+          "fields": {
+            "parity_id": { "type": "string", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "target_coord": { "type": "S02::LatticeCoord", "required": true },
+            "human_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "agent_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "claim_bijection_verified": { "type": "boolean", "required": true },
+            "affordance_bijection_verified": { "type": "boolean", "required": true },
+            "policy_parity_verified": { "type": "boolean", "required": true },
+            "parity_witness": { "type": "S04::ParityWitness", "required": true },
+            "parity_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "proof_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "DualSurfaceCompilationBundle": {
+          "kind": "struct",
+          "description": "Atomic compilation output containing HumanExperienceIR, AgentSurfaceIR, CrossSurfaceParityProof, and S04::ProofBundle.",
+          "fields": {
+            "human_ir": { "type": "HumanExperienceIR", "required": true },
+            "agent_ir": { "type": "AgentSurfaceIR", "required": true },
+            "parity_proof": { "type": "CrossSurfaceParityProof", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true }
+          }
+        },
+        "CompileDualSurfaceInput": {
+          "kind": "struct",
+          "description": "Input payload for CompileAndProveDualSurface.",
+          "fields": {
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "projection": { "type": "S02::ResolvedProjection", "required": true },
+            "directive": { "type": "S05::RankedDecisionDirective", "required": true },
+            "conformance_level": { "type": "S04::ConformanceLevel", "required": true },
+            "canonical_profile": { "type": "S01::CanonicalProfile", "required": true },
+            "claim_policy": { "type": "S04::ClaimClosurePolicy", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "VerifyParityInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyCrossSurfaceParity.",
+          "fields": {
+            "human_ir": { "type": "HumanExperienceIR", "required": true },
+            "agent_ir": { "type": "AgentSurfaceIR", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "verifier_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "eval_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-SURF-PARITY-PROVEN",
+          "name": "CrossSurfaceParityProven",
+          "payload_type": "CrossSurfaceParityProof",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when HumanExperienceIR and AgentSurfaceIR achieve verified claim, affordance, and policy bijection."
+        },
+        {
+          "event_id": "OC-EVT-SURF-PARITY-DRIFT",
+          "name": "CrossSurfaceParityDriftDetected",
+          "payload_type": "S04::ParityWitness",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when cross-surface parity verification detects semantic, claim, or affordance drift."
+        }
+      ],
+      "invariants": [
+        "INV-SURF-001",
+        "INV-SURF-004",
+        "INV-SURF-005",
+        "INV-SURF-006",
+        "INV-SURF-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

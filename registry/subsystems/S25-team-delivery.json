@@ -1,0 +1,374 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S25",
+  "code": "OC-TEAM-DELIVERY",
+  "name": "Autonomous Delivery & Tenant-Isolated Migration Team",
+  "description": "Layer-4 autonomous customer delivery and DXP migration orchestration unit enforcing cryptographic tenant graph isolation, zero-privilege adapter admission via S14::RegisterExtension (closing M3 Seam a), R2 ingestion/lifting/triage via S11/S12, parity-certified strangler-fig cutover via S13/S20 with all 16 InitializeCutoverInput fields and 4 cutover/FSM capabilities (closing M3 Seam b), and zero-PII anonymized S08/S21 telemetry emission.",
+  "layer": 4,
+  "milestone": "M4",
+  "requirement_refs": [
+    "R2",
+    "R3",
+    "R3-F07",
+    "R4.1"
+  ],
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "owned_target_packages": [
+    "apps/@objectcore/company-delivery",
+    "apps/@objectcore/migration-runner"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S07",
+    "S08",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S20",
+    "S21"
+  ],
+  "exports": [
+    "OC-CTR-DELIV-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "AttenuateCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "AutonomyTier",
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "CanonicalMap",
+        "TxCommitHash",
+        "ValidWindow"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "LatticeCoord"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "BranchStatus",
+        "SpeculativeBranch",
+        "ConflictBundle",
+        "ResolutionAttestation",
+        "MergeResult",
+        "ForkBranch",
+        "DiffBranch",
+        "ResolveAndMerge",
+        "AbandonBranch"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstanceId",
+        "TransitionReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ProofBundle",
+        "VerifyProofBundleInput",
+        "ProofBundleVerificationResult",
+        "AssembleProofBundle",
+        "VerifyProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-001",
+      "symbols": [
+        "SymbolicVetoInvariant",
+        "CandidateAction",
+        "SymbolicGateInput",
+        "SymbolicGateResult",
+        "EvaluateSymbolicGate"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-002",
+      "symbols": [
+        "ContextVector"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-003",
+      "symbols": [
+        "AutonomyPolicyEnvelope",
+        "AutonomyStateSnapshot",
+        "EvaluateAutonomyInput",
+        "AutonomyGovernanceDecision",
+        "EvaluateAutonomyPolicy"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-001",
+      "symbols": [
+        "SessionId",
+        "DelegateSessionCapability"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-002",
+      "symbols": [
+        "DeterministicResponseEnvelope"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-001",
+      "symbols": [
+        "MemoryClass"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-002",
+      "symbols": [
+        "MemoryId",
+        "MemoryEnvelopeRef",
+        "WriteMemoryEntryRequest",
+        "WriteMemoryEntryResult",
+        "RetrieveMemoriesRequest",
+        "MemoryRetrievalResult",
+        "WriteMemoryEntry",
+        "RetrieveMemories"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRBundle",
+        "IRNodeId",
+        "IRRouteTable",
+        "IRDigest",
+        "SemVer"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRBehavioralTraceBundle",
+        "IRDomainKind",
+        "IRDeltaEvent"
+      ]
+    },
+    {
+      "from_subsystem": "S11",
+      "contract_id": "OC-CTR-SPI-001",
+      "symbols": [
+        "ConnectionSpec",
+        "AdapterCapabilityManifest",
+        "ScopeFilter",
+        "Checkpoint",
+        "SnapshotChunkResult",
+        "DeltaBatchResult",
+        "RouteProbeSet",
+        "DXPAdapterRegistrationDescriptor",
+        "probe",
+        "snapshot",
+        "delta",
+        "captureBehavioralBaseline"
+      ]
+    },
+    {
+      "from_subsystem": "S11",
+      "contract_id": "OC-CTR-SPI-002",
+      "symbols": [
+        "AdapterConformanceReport"
+      ]
+    },
+    {
+      "from_subsystem": "S12",
+      "contract_id": "OC-CTR-LIFT-001",
+      "symbols": [
+        "LiftPolicy",
+        "BRLCInferencePolicy",
+        "LiftTraceMap",
+        "QuarantinedEffect",
+        "DedupLedger",
+        "ConflictTicket",
+        "ConflictTicketStatus",
+        "LiftBundleInput",
+        "LiftResult",
+        "ApplyDeltaInput",
+        "DeltaLiftResult",
+        "ResolveConflictTicketInput",
+        "ConflictResolutionReceipt",
+        "liftBundle",
+        "applyDelta",
+        "resolveConflictTicket",
+        "verifyTraceCompleteness"
+      ]
+    },
+    {
+      "from_subsystem": "S13",
+      "contract_id": "OC-CTR-PARITY-001",
+      "symbols": [
+        "ParityVerdict",
+        "ParityThresholdPolicy",
+        "ParityWaiver",
+        "MigrationParityCertificate",
+        "TrafficCorpusProbeSet",
+        "GenerateCertificateInput",
+        "VerifyCertificateInput",
+        "CertificateVerificationVerdict",
+        "generateCertificate",
+        "verifyCertificateSignature"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "ExtensionFamily",
+        "TcbRingTag",
+        "ExtensionManifest",
+        "RegisterExtensionInput",
+        "ExtensionRegistrationReceipt",
+        "ResolveExtensionInput",
+        "ExtensionBindingRecord",
+        "RegisterExtension",
+        "ResolveActiveExtension"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-002",
+      "symbols": [
+        "BeginHotSwapInput",
+        "HotSwapState",
+        "BeginEpochHotSwap"
+      ]
+    },
+    {
+      "from_subsystem": "S20",
+      "contract_id": "OC-CTR-CUTOVER-001",
+      "symbols": [
+        "CutoverStage",
+        "CutoverCohortPlan",
+        "CutoverSessionState",
+        "ShadowEvalWindowReport",
+        "CdcSyncBatchReceipt",
+        "RollbackTriggerKind",
+        "RollbackAttestation",
+        "DrainReceipt",
+        "DecommissionAttestation",
+        "InitializeCutoverInput",
+        "EvaluateShadowTrafficInput",
+        "SyncCdcDeltaInput",
+        "AdvanceCohortInput",
+        "TriggerRollbackInput",
+        "DecommissionLegacyInput",
+        "initializeCutover",
+        "evaluateShadowTraffic",
+        "syncCdcDelta",
+        "advanceCohort",
+        "triggerRollback",
+        "decommissionLegacy"
+      ]
+    },
+    {
+      "from_subsystem": "S21",
+      "contract_id": "OC-CTR-GOV-001",
+      "symbols": [
+        "PrincipalRole",
+        "TeamId",
+        "ActionClass",
+        "TelemetryOutcomeKind",
+        "AutonomyBudget",
+        "ApprovalRequest",
+        "BudgetEvaluationInput",
+        "BudgetEvaluationResult",
+        "CreateApprovalRequestInput",
+        "OutcomeTelemetryEvent",
+        "EmitOutcomeTelemetryInput",
+        "EvaluateAutonomyBudget",
+        "CreateApprovalRequest",
+        "EmitOutcomeTelemetry"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-DELIV-001",
+    "INV-DELIV-002",
+    "INV-DELIV-003",
+    "INV-DELIV-004",
+    "INV-DELIV-005",
+    "INV-DELIV-006",
+    "INV-DELIV-007"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "blue-green-edge",
+    "compatibility_policy": "bounded-canary-promote",
+    "tcb_ring": "L4-company-ring"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-005",
+  "title": "S08 Bounded Institutional Memory Implementation",
+  "description": "Implements TTL/quota-bounded episodic and procedural memory, crypto-erasure, and poison quarantine in packages/@objectcore/memory-ledger.",
+  "wave": 4,
+  "owner_subsystem": "S08",
+  "owned_paths": [
+    "packages/@objectcore/memory-ledger"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W3-002"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W3-002"
+  ],
+  "contracts_produced": [
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-DECIDE-001",
+    "OC-CTR-DECIDE-002",
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-MEM-001",
+      "OC-CTR-MEM-002"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

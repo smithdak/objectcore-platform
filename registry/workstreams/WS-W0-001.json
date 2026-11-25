@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W0-001",
+  "title": "Monorepo Tooling, Turbo Boundaries & Spec Verifier Harness",
+  "description": "Configures pnpm-workspace.yaml, turbo.json boundary tags, shared TypeScript configs, ESLint rules, spec verifier, and contract codegen.",
+  "wave": 0,
+  "owner_subsystem": "S01",
+  "owned_paths": [
+    "tooling/@objectcore/typescript-config",
+    "tooling/@objectcore/eslint-boundaries",
+    "tooling/@objectcore/spec-verifier",
+    "tooling/@objectcore/contract-codegen",
+    "turbo.json",
+    "pnpm-workspace.yaml",
+    "package.json"
+  ],
+  "depends_on": [],
+  "mock_ready_after": [],
+  "integration_depends_on": [],
+  "contracts_produced": [],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-W0-TOOLING",
+    "harness_path": "tooling/@objectcore/spec-verifier/harness",
+    "provides_mocks_for": [],
+    "conformance_mode": "e2e-harness"
+  },
+  "gate_id": "OC-GATE-000"
+}

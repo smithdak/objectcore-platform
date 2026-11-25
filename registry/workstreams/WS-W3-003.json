@@ -1,0 +1,50 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W3-003",
+  "title": "S14 Extension Registry & Hot-Swap Implementation",
+  "description": "Implements capability-gated registration across OC-REG-* families and 4-phase epoch-draining hot-swap coordinator in packages/@objectcore/extension-registry.",
+  "wave": 3,
+  "owner_subsystem": "S14",
+  "owned_paths": [
+    "packages/@objectcore/extension-registry"
+  ],
+  "depends_on": [
+    "OC-WS-W0-005",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W3-001"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-005"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-005",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W3-001"
+  ],
+  "contracts_produced": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-PROOF-001",
+    "OC-CTR-PROOF-003",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-DECISION-CONTRACTS",
+    "harness_path": "contracts/@objectcore/decision-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-EXT-001",
+      "OC-CTR-EXT-002"
+    ],
+    "conformance_mode": "deterministic-stub"
+  },
+  "gate_id": "OC-GATE-003"
+}

@@ -1,0 +1,328 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C22",
+  "owner_subsystem": "S22",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-BOOT-001",
+      "title": "GenesisBootSequence & AgentActionEnvelope Single-Substrate Enforcement",
+      "owner_subsystem": "S22",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Drives the 4-stage Day-1 GenesisBootSequence (TCB_INIT -> GENESIS_GRAPH -> MINT_SCOPED_CAPABILITIES -> SELF_HOST_LOOP_ACTIVE) hosting objectcore.ai on ObjectCore from t=0, mints least-privilege role capabilities, and enforces AgentActionEnvelope at every ingress with zero shadow backdoors.",
+      "operations": [
+        {
+          "name": "ExecuteGenesisBoot",
+          "description": "Executes the 4-stage GenesisBootSequence: verifies M-of-N GENESIS_BOOT quorum (TCB_INIT), registers objectcore.ai BRLC axes and company schemas in S02 (GENESIS_GRAPH), mints least-privilege team capabilities (MINT_SCOPED_CAPABILITIES), and activates self-hosted dual-surface routes (SELF_HOST_LOOP_ACTIVE).",
+          "capability_required": "OC-CAP-BOOT-GENESIS",
+          "input_type": "GenesisBootRequest",
+          "output_type": "GenesisBootSequence",
+          "errors": [
+            {
+              "code": "E_BOOT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-BOOT-GENESIS capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_GENESIS_QUORUM_FAILED",
+              "description": "GENESIS_BOOT M-of-N HUMAN_ROOT QuorumAttestation failed S01/S21 verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_ALREADY_INITIALIZED",
+              "description": "GenesisBootSequence already reached SELF_HOST_LOOP_ACTIVE for this root_set_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_GENESIS_PROOF_INVALID",
+              "description": "transport_proof_bundles length or 1:1 index alignment with initial_transport_manifests and initial_transport_specs failed (artifact_digest or lattice_scope mismatch), or S04::VerifyProofBundle returned invalid.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "genesis_quorum.ceremony_kind == GENESIS_BOOT and S21::VerifyRootCustodyAction verifies",
+            "Target objectcore.ai genesis ledger has not previously committed SELF_HOST_LOOP_ACTIVE",
+            "len(transport_proof_bundles) == len(initial_transport_manifests) == len(initial_transport_specs), covering built-in OCAP, MCP, and A2A S07::ProtocolTransportSpec and S14::ExtensionManifest records with 1:1 index alignment such that for every i: initial_transport_specs[i].transport_id == initial_transport_manifests[i].extension_id, initial_transport_manifests[i].family == OC-REG-PROTOCOL-TRANSPORT, initial_transport_specs[i].manifest_digest == initial_transport_manifests[i].manifest_digest, initial_transport_manifests[i].artifact_digest == transport_proof_bundles[i].target_artifact_digest, and transport_proof_bundles[i].target_coord is compatible with initial_transport_manifests[i].lattice_scope (else E_BOOT_GENESIS_PROOF_INVALID)",
+            "For every index i, S04::VerifyProofBundle verifies transport_proof_bundles[i] against expected_artifact_digest == initial_transport_manifests[i].artifact_digest, expected_lattice_scope == initial_transport_manifests[i].lattice_scope, required_transport_proof_kinds, and trusted_verifiers before S14::RegisterExtension (else E_BOOT_GENESIS_PROOF_INVALID)"
+          ],
+          "postconditions": [
+            "Commits genesis hypergraph nodes (SpecNode, ADREdge, TaskNode, ClaimNode, EngagementNode) and objectcore.ai lattice posets in S02",
+            "Stage 2 GENESIS_GRAPH verifies each transport_proof_bundles[i] via S04::VerifyProofBundle against initial_transport_manifests[i] (artifact_digest and compatible lattice_scope), pre-seeds built-in OCAP/MCP/A2A S14::ExtensionManifest records into S14 OC-REG-PROTOCOL-TRANSPORT via S14::RegisterExtension (returning ACTIVE S14::ExtensionRegistrationReceipt records), and binds S07::ProtocolTransportSpec records via S07::BindProtocolTransport before Stage 3 S07::NegotiateSession",
+            "Returns GenesisBootSequence at stage SELF_HOST_LOOP_ACTIVE with signed boot_receipt"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "MintScopedRoleCapability",
+          "description": "Attenuates a short-lived least-privilege CapabilityToken for a BootstrapCompanyRole via S01::AttenuateCapability and opens an initial S07::NegotiateSession, rejecting any L0 write or root-key capability.",
+          "capability_required": "OC-CAP-BOOT-MINT-ROLE",
+          "input_type": "MintRoleCapabilityRequest",
+          "output_type": "S01::CapabilityToken",
+          "errors": [
+            {
+              "code": "E_BOOT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-BOOT-MINT-ROLE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_ROLE_PRIVILEGE_ESCALATION",
+              "description": "Requested role capability includes forbidden L0 TCB write/rotate actions or non-monotonic scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_SESSION_INVALID",
+              "description": "S07::NegotiateSession handshake failed verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability verifies parent authority",
+            "OC-CAP-TCB-ADMIT-L0 and OC-CAP-TCB-ROTATE-ROOT are absent from attenuated_actions"
+          ],
+          "postconditions": [
+            "Issues monotonically attenuated S01::CapabilityToken bound to target BootstrapCompanyRole"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "EnforceAgentActionEnvelope",
+          "description": "Single-substrate zero-backdoor ingress gate verifying AgentActionEnvelope signature, capability chain, active S07 SessionId, and target SpeculativeBranch scope before permitting any objectcore.ai state mutation.",
+          "capability_required": "OC-CAP-BOOT-ENFORCE",
+          "input_type": "AgentActionEnvelope",
+          "output_type": "SubstrateEnforcementResult",
+          "errors": [
+            {
+              "code": "E_BOOT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-BOOT-ENFORCE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_SUBSTRATE_BYPASS_DENIED",
+              "description": "Mutation lacked a verified AgentActionEnvelope, valid CapabilityToken chain, or branch scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_SESSION_INVALID",
+              "description": "Referenced S07::SessionId is expired, closed, or mismatched.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifySignature(envelope_digest, agent_signature, agent_principal) verifies",
+            "S01::VerifyCapability verifies capability_token_chain for protocol_verb and lattice_coord"
+          ],
+          "postconditions": [
+            "Returns SubstrateEnforcementResult with admitted == true and verified_capability, or emits OC-EVT-BOOT-BACKDOOR-BLOCKED and fails closed"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ServeDogfoodSurface",
+          "description": "Projects self-hosted objectcore.ai documentation, marketing, and protocol endpoints directly from S02::ResolveEffectiveGraph, S06::AgentSurfaceIR, and S07::ExecuteQuery.",
+          "capability_required": "OC-CAP-BOOT-SERVE",
+          "input_type": "DogfoodRouteRequest",
+          "output_type": "DogfoodRouteProjection",
+          "errors": [
+            {
+              "code": "E_BOOT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-BOOT-SERVE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_BOOT_SURFACE_DRIFT",
+              "description": "Projected AgentSurfaceIR digest or human_ir_digest diverges from pinned tx_commit_hash.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S02::ResolveEffectiveGraph resolves target route projection at pinned tx_commit_hash"
+          ],
+          "postconditions": [
+            "Returns DogfoodRouteProjection binding AgentSurfaceIR, human_ir_digest, and signed DeterministicResponseEnvelope"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "GenesisStage": {
+          "kind": "enum",
+          "description": "Four monotonic stages of the Day-1 GenesisBootSequence state machine.",
+          "variants": [
+            "TCB_INIT",
+            "GENESIS_GRAPH",
+            "MINT_SCOPED_CAPABILITIES",
+            "SELF_HOST_LOOP_ACTIVE"
+          ]
+        },
+        "BootstrapCompanyRole": {
+          "kind": "enum",
+          "description": "Least-privilege autonomous agent roles provisioned during GenesisBootSequence.",
+          "variants": [
+            "ENG_AGENT_ROLE",
+            "EXP_AGENT_ROLE",
+            "DELIVERY_AGENT_ROLE",
+            "SELF_IMPROVEMENT_ROLE"
+          ]
+        },
+        "GenesisBootRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteGenesisBoot.",
+          "fields": {
+            "genesis_id": { "type": "string", "required": true },
+            "policy": { "type": "S21::ConstitutionalPolicyContract", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "genesis_quorum": { "type": "S01::QuorumAttestation", "required": true },
+            "initial_budgets": { "type": "S21::AutonomyBudget[]", "required": true },
+            "initial_lattice_coords": { "type": "S02::LatticeCoord[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "transport_proof_bundles": { "type": "S04::ProofBundle[]", "required": true },
+            "required_transport_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "initial_transport_manifests": { "type": "S14::ExtensionManifest[]", "required": true },
+            "initial_transport_specs": { "type": "S07::ProtocolTransportSpec[]", "required": true }
+          }
+        },
+        "GenesisBootSequence": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-BOOT-GenesisBootSequence@v1.0. Attested output of the 4-stage Day-1 genesis bootstrap.",
+          "extensible": true,
+          "fields": {
+            "genesis_id": { "type": "string", "required": true },
+            "stage": { "type": "GenesisStage", "required": true },
+            "tcb_root_digest": { "type": "S01::ContentDigest", "required": true },
+            "genesis_tx_commit": { "type": "S02::TxCommitHash", "required": true },
+            "genesis_branch_id": { "type": "S02::BranchId", "required": true },
+            "registered_company_schemas": { "type": "string[]", "required": true },
+            "minted_role_token_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "objectcore_web_agent_surface": { "type": "S06::AgentSurfaceIR", "required": true },
+            "human_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "parity_proof_digest": { "type": "S01::ContentDigest", "required": true },
+            "boot_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "MintRoleCapabilityRequest": {
+          "kind": "struct",
+          "description": "Input payload for MintScopedRoleCapability.",
+          "fields": {
+            "genesis_id": { "type": "string", "required": true },
+            "target_role": { "type": "BootstrapCompanyRole", "required": true },
+            "attenuation_input": { "type": "S01::AttenuateCapabilityInput", "required": true },
+            "session_handshake": { "type": "S07::SessionHandshakeRequest", "required": true }
+          }
+        },
+        "AgentActionEnvelope": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-BOOT-AgentActionEnvelope@v1.0. Mandatory signed envelope wrapping every autonomous mutation on objectcore.ai.",
+          "extensible": true,
+          "fields": {
+            "envelope_id": { "type": "string", "required": true },
+            "agent_role": { "type": "BootstrapCompanyRole", "required": true },
+            "agent_principal": { "type": "S01::PrincipalId", "required": true },
+            "capability_token_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "protocol_session_id": { "type": "S07::SessionId", "required": true },
+            "protocol_verb": { "type": "S07::ProtocolVerb", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "proof_receipt_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "envelope_digest": { "type": "S01::ContentDigest", "required": true },
+            "agent_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "SubstrateEnforcementResult": {
+          "kind": "struct",
+          "description": "Attested admission result from EnforceAgentActionEnvelope.",
+          "fields": {
+            "admitted": { "type": "boolean", "required": true },
+            "verified_capability": { "type": "S01::CapabilityVerificationResult", "required": true },
+            "envelope_digest": { "type": "S01::ContentDigest", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        },
+        "DogfoodRouteRequest": {
+          "kind": "struct",
+          "description": "Input payload for ServeDogfoodSurface.",
+          "fields": {
+            "route_path": { "type": "string", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "query_request": { "type": "S07::QueryVerbRequest", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DogfoodRouteProjection": {
+          "kind": "struct",
+          "description": "Self-hosted dual-surface projection for objectcore.ai routes.",
+          "fields": {
+            "route_path": { "type": "string", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "agent_surface": { "type": "S06::AgentSurfaceIR", "required": true },
+            "human_ir_digest": { "type": "S01::ContentDigest", "required": true },
+            "response_envelope": { "type": "S07::DeterministicResponseEnvelope", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-BOOT-GENESIS-COMPLETED",
+          "name": "GenesisBootCompleted",
+          "payload_type": "GenesisBootSequence",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when GenesisBootSequence reaches SELF_HOST_LOOP_ACTIVE on objectcore.ai."
+        },
+        {
+          "event_id": "OC-EVT-BOOT-ROLE-MINTED",
+          "name": "ScopedRoleCapabilityMinted",
+          "payload_type": "S01::CapabilityToken",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a least-privilege role CapabilityToken is attenuated at boot."
+        },
+        {
+          "event_id": "OC-EVT-BOOT-ENVELOPE-ADMITTED",
+          "name": "AgentActionEnvelopeAdmitted",
+          "payload_type": "SubstrateEnforcementResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an AgentActionEnvelope clears single-substrate ingress enforcement."
+        },
+        {
+          "event_id": "OC-EVT-BOOT-BACKDOOR-BLOCKED",
+          "name": "SubstrateBypassBlocked",
+          "payload_type": "AgentActionEnvelope",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an unauthenticated or out-of-envelope mutation attempt is blocked."
+        }
+      ],
+      "invariants": [
+        "INV-BOOT-001",
+        "INV-BOOT-002",
+        "INV-BOOT-003",
+        "INV-BOOT-004",
+        "INV-BOOT-005",
+        "INV-BOOT-006"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

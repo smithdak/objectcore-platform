@@ -1,0 +1,34 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W1-001",
+  "title": "S01 Crypto Proofs Implementation",
+  "description": "Implements the cryptographic verification slice of OC-CTR-TCB-001 (ComputeCanonicalDigest, VerifySignature, VerifyProofReceipt) in packages/@objectcore/crypto-proofs.",
+  "wave": 1,
+  "owner_subsystem": "S01",
+  "owned_paths": [
+    "packages/@objectcore/crypto-proofs"
+  ],
+  "depends_on": [
+    "OC-WS-W0-002"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-002"
+  ],
+  "contracts_produced": [
+    "OC-CTR-TCB-001"
+  ],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-TCB-CONTRACTS",
+    "harness_path": "contracts/@objectcore/tcb-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-TCB-001"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-001"
+}

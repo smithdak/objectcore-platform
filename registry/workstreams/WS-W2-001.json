@@ -1,0 +1,45 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W2-001",
+  "title": "S02 Bi-Temporal Hypergraph Core Implementation",
+  "description": "Implements append-only tx ledger, n-ary HyperEdge mutations, time-travel queries, and CoW SpeculativeBranch engine in packages/@objectcore/hypergraph-core.",
+  "wave": 2,
+  "owner_subsystem": "S02",
+  "owned_paths": [
+    "packages/@objectcore/hypergraph-core"
+  ],
+  "depends_on": [
+    "OC-WS-W0-003",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-003",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003"
+  ],
+  "contracts_produced": [
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-003"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-TCB-001"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-GRAPH-CONTRACTS",
+    "harness_path": "contracts/@objectcore/graph-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-GRAPH-001",
+      "OC-CTR-GRAPH-003"
+    ],
+    "conformance_mode": "deterministic-stub"
+  },
+  "gate_id": "OC-GATE-002"
+}

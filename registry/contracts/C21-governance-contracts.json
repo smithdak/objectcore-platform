@@ -1,0 +1,610 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C21",
+  "owner_subsystem": "S21",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-GOV-001",
+      "title": "Constitutional Policy, AutonomyBudget, ApprovalRequest & Acyclic Telemetry",
+      "owner_subsystem": "S21",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Governs minimal HUMAN_ROOT PrincipalRole custody (M-of-N ceremonies), formal fixed-point AutonomyBudget ceilings, proof-bound ApprovalRequest assembly aligned 1:1 with S09 Mission Control, single-principal emergency freeze, and acyclic OutcomeTelemetryEvent emission for L4 teams.",
+      "operations": [
+        {
+          "name": "VerifyRootCustodyAction",
+          "description": "Validates HUMAN_ROOT PrincipalRole eligibility and M-of-N S01::VerifyQuorumAttestation for TCB_MUTATION, ROOT_KEY_ROTATION, or GENESIS_BOOT ceremonies, rejecting any AUTONOMOUS_AGENT caller.",
+          "capability_required": "OC-CAP-GOV-CUSTODY",
+          "input_type": "CustodyActionInput",
+          "output_type": "CustodyVerificationReceipt",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-CUSTODY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_INELIGIBLE_ROLE",
+              "description": "Signer principal is not HUMAN_ROOT or lacks required PrincipalRole for ceremony_kind.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_QUORUM_REQUIRED",
+              "description": "M-of-N HUMAN_ROOT QuorumAttestation missing or failed S01::VerifyQuorumAttestation.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_SELF_ESCALATION_FORBIDDEN",
+              "description": "AUTONOMOUS_AGENT attempted root custody verification or role elevation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-GOV-CUSTODY, global_scope, resource_scope, root_key_set, revocation_frontier, now_tx, now_utc_ms) verifies",
+            "All quorum signers hold HUMAN_ROOT PrincipalClass and eligible PrincipalRole in ConstitutionalPolicyContract"
+          ],
+          "postconditions": [
+            "Returns signed CustodyVerificationReceipt binding verified_quorum and ceremony_kind"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "UpdateAutonomyBudget",
+          "description": "Updates a team AutonomyBudget asymmetrically: downgrades execute fast-path under CONSTITUTIONAL_SIGNER, whereas tier, blast-radius, or spend ceiling elevations require M-of-N AUTONOMY_CEILING_ELEVATION quorum and reject AUTONOMOUS_AGENT self-escalation.",
+          "capability_required": "OC-CAP-GOV-BUDGET-WRITE",
+          "input_type": "UpdateAutonomyBudgetInput",
+          "output_type": "AutonomyBudget",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-BUDGET-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_SELF_ESCALATION_FORBIDDEN",
+              "description": "AUTONOMOUS_AGENT attempted to modify AutonomyBudget ceilings.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_INELIGIBLE_ROLE",
+              "description": "Caller principal lacks CONSTITUTIONAL_SIGNER or HUMAN_ROOT class.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_QUORUM_REQUIRED",
+              "description": "Ceiling elevation lacked valid M-of-N AUTONOMY_CEILING_ELEVATION QuorumAttestation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "caller_principal.principal_class == HUMAN_ROOT",
+            "Ceiling elevation requires S01::VerifyQuorumAttestation(quorum_attestation, AUTONOMY_CEILING_ELEVATION) == true"
+          ],
+          "postconditions": [
+            "Persists deterministic canonical AutonomyBudget with updated budget_digest and effective_tx"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "EvaluateAutonomyBudget",
+          "description": "Pure deterministic budget evaluator checking emergency_frozen, action_class against mandatory_hmc_actions, blast_radius_tier, impact_score_bps, confidence_bps, and spend/branch deltas against AutonomyBudget.",
+          "capability_required": "OC-CAP-GOV-BUDGET-EVAL",
+          "input_type": "BudgetEvaluationInput",
+          "output_type": "BudgetEvaluationResult",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-BUDGET-EVAL capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_EMERGENCY_FROZEN",
+              "description": "ConstitutionalPolicyContract emergency_frozen flag is active; all autonomous admissions denied.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_BUDGET_EXCEEDED",
+              "description": "Daily compute, external spend, or concurrent speculative branch ceiling exhausted.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-GOV-BUDGET-EVAL, autonomy_budget.lattice_scope, resource_scope, root_key_set, revocation_frontier, now_tx, now_utc_ms) verifies"
+          ],
+          "postconditions": [
+            "Returns ADMIT_AUTONOMOUS iff non-frozen, action_class not in mandatory_hmc_actions, and all thresholds hold; otherwise returns ESCALATE_HMC or DENY_* with policy_proof"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "CreateApprovalRequest",
+          "description": "Verifies proposer_principal_id, capability chain, attached S01::ProofReceipt[] instances, and S03::VerifyTransitionChain on transition_ref before issuing an ApprovalRequest for S09 Mission Control.",
+          "capability_required": "OC-CAP-GOV-APPROVAL-CREATE",
+          "input_type": "CreateApprovalRequestInput",
+          "output_type": "ApprovalRequest",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-APPROVAL-CREATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_INVALID_APPROVAL_REQUEST",
+              "description": "Empty proposer_principal_id, invalid proof receipt, or broken S03 transition chain.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "proposer_principal_id is non-empty and matches proposer_cap_token.subject.id",
+            "Every attached ProofReceipt passes S01::VerifyProofReceipt",
+            "S03::VerifyTransitionChain(transition_ref.instance_id) returns valid == true"
+          ],
+          "postconditions": [
+            "Emits canonical ApprovalRequest binding proposer_principal_id for S09 Separation of Duties"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "TriggerEmergencyFreeze",
+          "description": "Allows a single EMERGENCY_BREAKER HUMAN_ROOT principal to immediately set emergency_frozen = true across ConstitutionalPolicyContract, halting autonomous budget admission until M-of-N EMERGENCY_CIRCUIT_BREAK_RESET quorum.",
+          "capability_required": "OC-CAP-GOV-FREEZE",
+          "input_type": "EmergencyFreezeInput",
+          "output_type": "EmergencyFreezeReceipt",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-FREEZE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_INELIGIBLE_ROLE",
+              "description": "Caller principal is not HUMAN_ROOT or does not hold EMERGENCY_BREAKER role.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_QUORUM_REQUIRED",
+              "description": "Unfreezing requires verified M-of-N EMERGENCY_CIRCUIT_BREAK_RESET QuorumAttestation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "caller_principal.principal_class == HUMAN_ROOT and EMERGENCY_BREAKER in role_bindings",
+            "S01::VerifySignature verifies caller signature"
+          ],
+          "postconditions": [
+            "Sets emergency_frozen = true immediately (or restores false only under M-of-N quorum)"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "EmitOutcomeTelemetry",
+          "description": "Canonicalizes and signs an OutcomeTelemetryEvent via S01::ComputeCanonicalDigest (domain: memory-trace) and verifies S08::GetQuotaTelemetry availability for acyclic L4 consumption.",
+          "capability_required": "OC-CAP-GOV-TELEMETRY-WRITE",
+          "input_type": "EmitOutcomeTelemetryInput",
+          "output_type": "OutcomeTelemetryEvent",
+          "errors": [
+            {
+              "code": "E_GOV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-GOV-TELEMETRY-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_GOV_TELEMETRY_DIGEST_MISMATCH",
+              "description": "Computed canonical event_digest or producer_signature failed verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-GOV-TELEMETRY-WRITE, lattice_scope, resource_scope, root_key_set, revocation_frontier, now_tx, now_utc_ms) verifies",
+            "S08::GetQuotaTelemetry confirms active memory quota headroom"
+          ],
+          "postconditions": [
+            "Emits signed OutcomeTelemetryEvent consumed by S26 without L4-to-L4 imports"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "PrincipalRole": {
+          "kind": "enum",
+          "description": "Constitutional governance roles held strictly by HUMAN_ROOT principals.",
+          "variants": [
+            "TCB_CUSTODIAN",
+            "CONSTITUTIONAL_SIGNER",
+            "EMERGENCY_BREAKER"
+          ]
+        },
+        "TeamId": {
+          "kind": "enum",
+          "description": "Autonomous Agentic Company operational unit identifiers.",
+          "variants": [
+            "ENGINEERING",
+            "EXPERIENCE",
+            "DELIVERY",
+            "SELF_IMPROVEMENT",
+            "BOOTSTRAP"
+          ]
+        },
+        "ActionClass": {
+          "kind": "enum",
+          "description": "High-impact action classifications governed by AutonomyBudget and HMC escalation.",
+          "variants": [
+            "TCB_AMEND",
+            "SCHEMA_BREAKING",
+            "NORMATIVE_CLAIM_PUBLISH",
+            "TRAFFIC_SHIFT_OVER_10PCT",
+            "AUTONOMY_CEILING_ELEVATION",
+            "CAPABILITY_MINT",
+            "POLICY_PROMOTE",
+            "TENANT_CUTOVER_DECOMMISSION"
+          ]
+        },
+        "TelemetryOutcomeKind": {
+          "kind": "enum",
+          "description": "Canonical outcome event classes emitted by L4 teams via S21.",
+          "variants": [
+            "BUILD_VERIFIED",
+            "SURFACE_PUBLISHED",
+            "MIGRATION_CUTOVER",
+            "CLAIM_VERIFIED",
+            "IMPROVEMENT_EVALUATED",
+            "QUARANTINE_TRIGGERED",
+            "ROLLBACK_EXECUTED"
+          ]
+        },
+        "BudgetVerdictKind": {
+          "kind": "enum",
+          "description": "Deterministic verdict produced by EvaluateAutonomyBudget.",
+          "variants": [
+            "ADMIT_AUTONOMOUS",
+            "ESCALATE_HMC",
+            "DENY_BUDGET_EXHAUSTED",
+            "DENY_EMERGENCY_FROZEN"
+          ]
+        },
+        "RoleBindingEntry": {
+          "kind": "struct",
+          "description": "Binds a HUMAN_ROOT PrincipalId to one or more constitutional PrincipalRoles.",
+          "fields": {
+            "principal": { "type": "S01::PrincipalId", "required": true },
+            "roles": { "type": "PrincipalRole[]", "required": true }
+          }
+        },
+        "ConstitutionalPolicyContract": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-GOV-ConstitutionalPolicyContract@v1.0. Top-level human custody and freeze policy record.",
+          "extensible": true,
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "m_of_n_threshold": { "type": "uint16", "required": true },
+            "eligible_root_count_n": { "type": "uint16", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "role_bindings": { "type": "RoleBindingEntry[]", "required": true },
+            "immutable_l0_packages": { "type": "string[]", "required": true },
+            "emergency_frozen": { "type": "boolean", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "FSMTransitionRef": {
+          "kind": "struct",
+          "description": "Lightweight S03 transition target reference avoiding transitive S02 coupling in C21.",
+          "fields": {
+            "machine_id": { "type": "S03::MachineId", "required": true },
+            "instance_id": { "type": "S03::InstanceId", "required": true },
+            "event_type": { "type": "string", "required": true },
+            "expected_seq_num": { "type": "uint64", "required": true }
+          }
+        },
+        "BudgetUsageDelta": {
+          "kind": "struct",
+          "description": "Fixed-point resource and blast-radius delta requested by a candidate action.",
+          "fields": {
+            "compute_usd_cents": { "type": "uint64", "required": true },
+            "external_spend_usd_cents": { "type": "uint64", "required": true },
+            "active_speculative_branches": { "type": "uint16", "required": true },
+            "impact_score_bps": { "type": "uint32", "required": true }
+          }
+        },
+        "AutonomyBudget": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-GOV-AutonomyBudget@v1.0. Fixed-point autonomy, blast-radius, spend, and quorum bounds shared 1:1 with S09 Mission Control.",
+          "extensible": true,
+          "fields": {
+            "budget_id": { "type": "string", "required": true },
+            "team_id": { "type": "TeamId", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "max_autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "max_blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "max_impact_score_bps": { "type": "uint32", "required": true },
+            "max_daily_compute_usd_cents": { "type": "uint64", "required": true },
+            "max_daily_external_spend_usd_cents": { "type": "uint64", "required": true },
+            "max_concurrent_speculative_branches": { "type": "uint16", "required": true },
+            "min_neurosymbolic_confidence_bps": { "type": "uint16", "required": true },
+            "required_quorum_m": { "type": "uint16", "required": true },
+            "mandatory_hmc_actions": { "type": "ActionClass[]", "required": true },
+            "effective_tx": { "type": "uint64", "required": true },
+            "budget_digest": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "ApprovalRequest": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-GOV-ApprovalRequest@v1.0. Proof-bound escalation payload consumed by S09 AssembleApprovalDossier and Separation of Duties check.",
+          "extensible": true,
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "team_id": { "type": "TeamId", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "action_class": { "type": "ActionClass", "required": true },
+            "target_branch_id": { "type": "string", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "transition_ref": { "type": "FSMTransitionRef", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "computed_blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "attached_proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "proof_bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "rollback_plan_hash": { "type": "S01::ContentDigest", "required": true },
+            "budget_delta": { "type": "BudgetUsageDelta", "required": true },
+            "created_at_tx": { "type": "uint64", "required": true },
+            "created_at_ns": { "type": "int64", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "OutcomeTelemetryEvent": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-GOV-OutcomeTelemetryEvent@v1.0. Acyclic L3 telemetry record emitted by S23/S24/S25 and consumed by S26.",
+          "extensible": true,
+          "fields": {
+            "event_id": { "type": "string", "required": true },
+            "team_id": { "type": "TeamId", "required": true },
+            "outcome_kind": { "type": "TelemetryOutcomeKind", "required": true },
+            "target_branch_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "proof_bundle_verification": { "type": "S04::ProofBundleVerificationResult | null", "required": true },
+            "memory_class": { "type": "S08::MemoryClass", "required": true },
+            "memory_id": { "type": "S08::MemoryId", "required": true },
+            "metrics_map_digest": { "type": "S01::ContentDigest", "required": true },
+            "success": { "type": "boolean", "required": true },
+            "recorded_at_tx": { "type": "uint64", "required": true },
+            "recorded_at_ns": { "type": "int64", "required": true },
+            "producer_principal": { "type": "S01::PrincipalId", "required": true },
+            "event_digest": { "type": "S01::ContentDigest", "required": true },
+            "producer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "CustodyActionInput": {
+          "kind": "struct",
+          "description": "Input payload for VerifyRootCustodyAction.",
+          "fields": {
+            "policy": { "type": "ConstitutionalPolicyContract", "required": true },
+            "ceremony_kind": { "type": "S01::CeremonyKind", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} },
+            "consumed_nonces": { "type": "S01::ContentDigest[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "CustodyVerificationReceipt": {
+          "kind": "struct",
+          "description": "Signed verification receipt confirming M-of-N HUMAN_ROOT custody eligibility.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "ceremony_kind": { "type": "S01::CeremonyKind", "required": true },
+            "quorum_result": { "type": "S01::QuorumVerificationResult", "required": true },
+            "verified_at_tx": { "type": "uint64", "required": true }
+          }
+        },
+        "UpdateAutonomyBudgetInput": {
+          "kind": "struct",
+          "description": "Input payload for UpdateAutonomyBudget.",
+          "fields": {
+            "policy": { "type": "ConstitutionalPolicyContract", "required": true },
+            "current_budget": { "type": "AutonomyBudget", "required": true },
+            "proposed_budget": { "type": "AutonomyBudget", "required": true },
+            "caller_principal": { "type": "S01::PrincipalId", "required": true },
+            "caller_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "consumed_nonces": { "type": "S01::ContentDigest[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "BudgetEvaluationInput": {
+          "kind": "struct",
+          "description": "Input payload for EvaluateAutonomyBudget.",
+          "fields": {
+            "policy": { "type": "ConstitutionalPolicyContract", "required": true },
+            "autonomy_budget": { "type": "AutonomyBudget", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "action_class": { "type": "ActionClass", "required": true },
+            "requested_autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "computed_blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "neurosymbolic_confidence_bps": { "type": "uint16", "required": true },
+            "daily_compute_used_usd_cents": { "type": "uint64", "required": true },
+            "daily_external_spend_used_usd_cents": { "type": "uint64", "required": true },
+            "current_speculative_branches": { "type": "uint16", "required": true },
+            "budget_delta": { "type": "BudgetUsageDelta", "required": true },
+            "target_branch_id": { "type": "string", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "transition_ref": { "type": "FSMTransitionRef", "required": true },
+            "attached_proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "proof_bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "rollback_plan_hash": { "type": "S01::ContentDigest", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "BudgetEvaluationResult": {
+          "kind": "struct",
+          "description": "Deterministic verdict and optional HMC escalation ApprovalRequest from EvaluateAutonomyBudget.",
+          "fields": {
+            "verdict": { "type": "BudgetVerdictKind", "required": true },
+            "requires_hmc_escalation": { "type": "boolean", "required": true },
+            "required_quorum_m": { "type": "uint16", "required": true },
+            "approval_request": { "type": "ApprovalRequest | null", "required": true },
+            "policy_proof": { "type": "S01::ProofReceipt", "required": true }
+          }
+        },
+        "CreateApprovalRequestInput": {
+          "kind": "struct",
+          "description": "Input payload for CreateApprovalRequest.",
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "team_id": { "type": "TeamId", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "action_class": { "type": "ActionClass", "required": true },
+            "target_branch_id": { "type": "string", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "transition_ref": { "type": "FSMTransitionRef", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "computed_blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "attached_proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "proof_bundle_digest": { "type": "S01::ContentDigest", "required": true },
+            "rollback_plan_hash": { "type": "S01::ContentDigest", "required": true },
+            "budget_delta": { "type": "BudgetUsageDelta", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "EmergencyFreezeInput": {
+          "kind": "struct",
+          "description": "Input payload for TriggerEmergencyFreeze.",
+          "fields": {
+            "policy": { "type": "ConstitutionalPolicyContract", "required": true },
+            "target_frozen_state": { "type": "boolean", "required": true },
+            "reason_code": { "type": "string", "required": true },
+            "caller_principal": { "type": "S01::PrincipalId", "required": true },
+            "caller_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation | null", "required": true },
+            "consumed_nonces": { "type": "S01::ContentDigest[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "EmergencyFreezeReceipt": {
+          "kind": "struct",
+          "description": "Attested receipt confirming constitutional emergency freeze state change.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "emergency_frozen": { "type": "boolean", "required": true },
+            "triggered_by_principal_id": { "type": "string", "required": true },
+            "updated_at_tx": { "type": "uint64", "required": true },
+            "updated_at_ns": { "type": "int64", "required": true },
+            "receipt_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "EmitOutcomeTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for EmitOutcomeTelemetry.",
+          "fields": {
+            "event_id": { "type": "string", "required": true },
+            "team_id": { "type": "TeamId", "required": true },
+            "outcome_kind": { "type": "TelemetryOutcomeKind", "required": true },
+            "target_branch_id": { "type": "string", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "blast_radius_tier": { "type": "S01::BlastRadiusTier", "required": true },
+            "proof_bundle_verification": { "type": "S04::ProofBundleVerificationResult | null", "required": true },
+            "memory_class": { "type": "S08::MemoryClass", "required": true },
+            "memory_id": { "type": "S08::MemoryId", "required": true },
+            "metrics_map_digest": { "type": "S01::ContentDigest", "required": true },
+            "success": { "type": "boolean", "required": true },
+            "producer_principal": { "type": "S01::PrincipalId", "required": true },
+            "producer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "now_ns": { "type": "int64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-GOV-CUSTODY-VERIFIED",
+          "name": "RootCustodyVerified",
+          "payload_type": "CustodyVerificationReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an M-of-N HUMAN_ROOT PrincipalRole custody action verifies."
+        },
+        {
+          "event_id": "OC-EVT-GOV-BUDGET-UPDATED",
+          "name": "AutonomyBudgetUpdated",
+          "payload_type": "AutonomyBudget",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a team AutonomyBudget is calibrated or elevated under human quorum."
+        },
+        {
+          "event_id": "OC-EVT-GOV-APPROVAL-REQUESTED",
+          "name": "GovernanceApprovalRequested",
+          "payload_type": "ApprovalRequest",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when CreateApprovalRequest issues an ApprovalRequest for S09 Mission Control."
+        },
+        {
+          "event_id": "OC-EVT-GOV-EMERGENCY-FROZEN",
+          "name": "ConstitutionalEmergencyFrozen",
+          "payload_type": "EmergencyFreezeReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an EMERGENCY_BREAKER principal freezes or quorum-resets autonomous admissions."
+        },
+        {
+          "event_id": "OC-EVT-GOV-TELEMETRY-EMITTED",
+          "name": "OutcomeTelemetryEmitted",
+          "payload_type": "OutcomeTelemetryEvent",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when an L4 team publishes a canonical OutcomeTelemetryEvent."
+        }
+      ],
+      "invariants": [
+        "INV-GOV-001",
+        "INV-GOV-002",
+        "INV-GOV-003",
+        "INV-GOV-004",
+        "INV-GOV-005",
+        "INV-GOV-006",
+        "INV-GOV-007",
+        "INV-GOV-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

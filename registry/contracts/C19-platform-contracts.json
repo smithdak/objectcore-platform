@@ -1,0 +1,803 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C19",
+  "owner_subsystem": "S19",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-PLAT-001",
+      "title": "Vercel Edge Runtime Micro-Adapter Contract",
+      "owner_subsystem": "S19",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Thin Layer-3 edge runtime micro-adapter for adapters/@objectcore/runtime-vercel-edge normalizing Web Fetch and Web Crypto requests, enforcing S06 parity proof headers, and streaming pre-compiled HumanExperienceIR or AgentSurfaceIR without core business logic.",
+      "operations": [
+        {
+          "name": "NormalizeEdgeRequest",
+          "description": "Normalizes an incoming Web Fetch EdgeHttpRequestEnvelope into a deterministic NormalizedEdgeDispatchContext.",
+          "capability_required": "public-pure",
+          "input_type": "EdgeHttpRequestEnvelope",
+          "output_type": "NormalizedEdgeDispatchContext",
+          "errors": [
+            {
+              "code": "E_PLAT_EDGE_MALFORMED_REQUEST",
+              "description": "Incoming HTTP method, URL, or header envelope failed structural validation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "request_id and url are NFC UTF-8 strings with valid HTTP method"
+          ],
+          "postconditions": [
+            "Returns normalized dispatch context without executing routing or personalization policy logic"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "DispatchEdgeEnvelope",
+          "description": "Dispatches a pre-compiled S06 surface IR or strangler pass-through directive after verifying Web Crypto proof headers.",
+          "capability_required": "OC-CAP-PLAT-EDGE-DISPATCH",
+          "input_type": "EdgeDispatchDirective",
+          "output_type": "EdgeDispatchResponse",
+          "errors": [
+            {
+              "code": "E_PLAT_EDGE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-EDGE-DISPATCH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_EDGE_WEBCRYPTO_UNAVAILABLE",
+              "description": "Edge isolate Web Crypto verification primitive is unavailable.",
+              "retryable": true
+            },
+            {
+              "code": "E_PLAT_EDGE_PROOF_HEADER_MISSING",
+              "description": "Required parity proof attestation digest is absent on live dispatch.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_EDGE_EPOCH_DRAINED",
+              "description": "Active S14 worker epoch drained; caller should rebind to new epoch.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "directive.parity_proof matches target surface digest when mode != STRANGLER_PASS_THROUGH"
+          ],
+          "postconditions": [
+            "Emits HTTP response envelope pinned to exact S06 surface and parity digest"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "StreamEdgeSurface",
+          "description": "Streams chunked pre-compiled S06 HumanExperienceIR or AgentSurfaceIR over edge response streams.",
+          "capability_required": "OC-CAP-PLAT-EDGE-STREAM",
+          "input_type": "EdgeDispatchDirective",
+          "output_type": "EdgeStreamResult",
+          "errors": [
+            {
+              "code": "E_PLAT_EDGE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-EDGE-STREAM capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_EDGE_STREAM_ABORTED",
+              "description": "Client or edge isolate terminated response stream prior to completion.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "directive carries valid surface payload and epoch_id"
+          ],
+          "postconditions": [
+            "Streams full byte-exact surface payload and records bytes_streamed"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "EdgeDispatchMode": {
+          "kind": "enum",
+          "description": "Edge dispatch mode selecting pre-compiled surface or strangler pass-through.",
+          "variants": ["HUMAN_EXPERIENCE", "AGENT_SURFACE", "STRANGLER_PASS_THROUGH"]
+        },
+        "EdgeHttpRequestEnvelope": {
+          "kind": "struct",
+          "description": "Normalized Web Fetch request metadata envelope.",
+          "extensible": true,
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "method": { "type": "string", "required": true },
+            "url": { "type": "string", "required": true },
+            "headers": { "type": "Map<string, string>", "required": true },
+            "geo_region": { "type": "string | null", "required": true },
+            "accept_language": { "type": "string | null", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "NormalizedEdgeDispatchContext": {
+          "kind": "struct",
+          "description": "Purely normalized edge request context without business decisioning.",
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "normalized_host": { "type": "string", "required": true },
+            "normalized_path": { "type": "string", "required": true },
+            "query_canonical": { "type": "string", "required": true },
+            "preferred_mode": { "type": "EdgeDispatchMode", "required": true }
+          }
+        },
+        "EdgeDispatchDirective": {
+          "kind": "struct",
+          "description": "Pre-compiled edge execution directive carrying S06 surface IR and parity proof.",
+          "fields": {
+            "context": { "type": "NormalizedEdgeDispatchContext", "required": true },
+            "mode": { "type": "EdgeDispatchMode", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "human_surface": { "type": "S06::HumanExperienceIR | null", "required": true },
+            "agent_surface": { "type": "S06::AgentSurfaceIR | null", "required": true },
+            "parity_proof": { "type": "S06::CrossSurfaceParityProof | null", "required": true },
+            "pass_through_origin_url": { "type": "string | null", "required": true }
+          }
+        },
+        "EdgeRenderAttachment": {
+          "kind": "struct",
+          "description": "Attestation headers appended to edge response.",
+          "fields": {
+            "surface_digest_hex": { "type": "string", "required": true },
+            "parity_proof_digest_hex": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true }
+          }
+        },
+        "EdgeDispatchResponse": {
+          "kind": "struct",
+          "description": "Edge HTTP response descriptor emitted by DispatchEdgeEnvelope.",
+          "fields": {
+            "status": { "type": "uint16", "required": true },
+            "headers": { "type": "Map<string, string>", "required": true },
+            "body_digest_hex": { "type": "string", "required": true },
+            "attachment": { "type": "EdgeRenderAttachment", "required": true }
+          }
+        },
+        "EdgeStreamResult": {
+          "kind": "struct",
+          "description": "Streaming completion summary emitted by StreamEdgeSurface.",
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "status": { "type": "uint16", "required": true },
+            "bytes_streamed": { "type": "uint64", "required": true },
+            "completed": { "type": "boolean", "required": true }
+          }
+        },
+        "EdgeDispatchTelemetryEvent": {
+          "kind": "struct",
+          "description": "PII-free telemetry payload for edge dispatches.",
+          "fields": {
+            "request_id": { "type": "string", "required": true },
+            "mode": { "type": "EdgeDispatchMode", "required": true },
+            "status": { "type": "uint16", "required": true },
+            "latency_ms": { "type": "uint32", "required": true },
+            "epoch_id": { "type": "uint64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PLAT-EDGE-DISPATCHED",
+          "name": "PlatformEdgeDispatched",
+          "payload_type": "EdgeDispatchTelemetryEvent",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted after an edge surface dispatch completes."
+        }
+      ],
+      "invariants": [
+        "INV-PLAT-001",
+        "INV-PLAT-002",
+        "INV-PLAT-003"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PLAT-002",
+      "title": "Node Worker Host Micro-Adapter Contract",
+      "owner_subsystem": "S19",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Thin Layer-3 Node worker host micro-adapter for adapters/@objectcore/runtime-node hosting S14-registered worker tasks and S07 streams under bounded backpressure credits and 4-phase SIGTERM epoch draining with zero core logic.",
+      "operations": [
+        {
+          "name": "StartNodeWorkerHost",
+          "description": "Boots a bounded Node worker host bound to an active S14 extension epoch.",
+          "capability_required": "OC-CAP-PLAT-NODE-HOST",
+          "input_type": "NodeWorkerHostConfig",
+          "output_type": "NodeWorkerHostHandle",
+          "errors": [
+            {
+              "code": "E_PLAT_NODE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-NODE-HOST capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_NODE_WORKER_BOOT_FAILED",
+              "description": "Worker host initialization or S14 epoch binding failed.",
+              "retryable": true
+            },
+            {
+              "code": "E_PLAT_NODE_EPOCH_CONFLICT",
+              "description": "Requested epoch_id conflicts with active draining epoch.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "backpressure_policy.high_watermark_bytes >= backpressure_policy.low_watermark_bytes"
+          ],
+          "postconditions": [
+            "Returns active NodeWorkerHostHandle bound to epoch_id"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "PumpBackpressuredStream",
+          "description": "Pumps a bounded batch of framed worker envelopes respecting byte and frame watermark credits.",
+          "capability_required": "OC-CAP-PLAT-NODE-STREAM",
+          "input_type": "StreamBatchPumpRequest",
+          "output_type": "StreamBatchCheckpoint",
+          "errors": [
+            {
+              "code": "E_PLAT_NODE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-NODE-STREAM capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_NODE_BACKPRESSURE_OVERFLOW",
+              "description": "In-flight byte or frame count exceeded backpressure high watermark.",
+              "retryable": true
+            },
+            {
+              "code": "E_PLAT_NODE_CHECKPOINT_FAILED",
+              "description": "Batch checkpoint persistence or digest validation failed.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "batch_byte_size <= max_frame_bytes and host handle is active"
+          ],
+          "postconditions": [
+            "Advances stream_offset monotonically and returns StreamBatchCheckpoint"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "DrainNodeWorkerGracefully",
+          "description": "Executes 4-phase epoch-draining quiescence on SIGTERM or S14 hot-swap.",
+          "capability_required": "OC-CAP-PLAT-NODE-DRAIN",
+          "input_type": "WorkerDrainRequest",
+          "output_type": "WorkerDrainReceipt",
+          "errors": [
+            {
+              "code": "E_PLAT_NODE_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-NODE-DRAIN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_NODE_DRAIN_TIMEOUT",
+              "description": "In-flight worker tasks did not quiesce before drain_timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "drain_timeout_ms > 0"
+          ],
+          "postconditions": [
+            "Stops accepting new leases and returns QUIESCED or TIMED_OUT_FAIL_CLOSED receipt"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "BackpressureWatermarkPolicy": {
+          "kind": "struct",
+          "description": "Bounded byte and frame credit policy preventing memory exhaustion.",
+          "fields": {
+            "low_watermark_bytes": { "type": "uint64", "required": true },
+            "high_watermark_bytes": { "type": "uint64", "required": true },
+            "max_in_flight_frames": { "type": "uint32", "required": true },
+            "max_frame_bytes": { "type": "uint32", "required": true }
+          }
+        },
+        "NodeWorkerHostConfig": {
+          "kind": "struct",
+          "description": "Configuration for Node worker host adapter.",
+          "extensible": true,
+          "fields": {
+            "host_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "registered_extension_ids": { "type": "string[]", "required": true },
+            "max_concurrency": { "type": "uint16", "required": true },
+            "backpressure_policy": { "type": "BackpressureWatermarkPolicy", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "NodeWorkerHostHandle": {
+          "kind": "struct",
+          "description": "Active Node worker host handle.",
+          "fields": {
+            "host_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "pid": { "type": "uint32", "required": true },
+            "status": { "type": "string", "required": true }
+          }
+        },
+        "StreamBatchPumpRequest": {
+          "kind": "struct",
+          "description": "Bounded batch pump input.",
+          "fields": {
+            "host_id": { "type": "string", "required": true },
+            "stream_id": { "type": "string", "required": true },
+            "batch_offset": { "type": "uint64", "required": true },
+            "frame_count": { "type": "uint32", "required": true },
+            "batch_byte_size": { "type": "uint64", "required": true },
+            "payload_digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "StreamBatchCheckpoint": {
+          "kind": "struct",
+          "description": "Monotonic checkpoint returned after pumping a backpressured batch.",
+          "fields": {
+            "stream_id": { "type": "string", "required": true },
+            "committed_offset": { "type": "uint64", "required": true },
+            "frames_processed": { "type": "uint32", "required": true },
+            "available_byte_credits": { "type": "uint64", "required": true }
+          }
+        },
+        "WorkerDrainRequest": {
+          "kind": "struct",
+          "description": "Graceful epoch drain request.",
+          "fields": {
+            "host_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "drain_timeout_ms": { "type": "uint32", "required": true },
+            "reason": { "type": "string", "required": true }
+          }
+        },
+        "WorkerDrainStatus": {
+          "kind": "enum",
+          "description": "Final quiescence outcome of graceful worker drain.",
+          "variants": ["QUIESCED", "TIMED_OUT_FAIL_CLOSED"]
+        },
+        "WorkerDrainReceipt": {
+          "kind": "struct",
+          "description": "Receipt attesting graceful Node worker drain completion.",
+          "fields": {
+            "host_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "status": { "type": "WorkerDrainStatus", "required": true },
+            "drained_tasks_count": { "type": "uint32", "required": true },
+            "elapsed_ms": { "type": "uint32", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PLAT-NODE-DRAINED",
+          "name": "PlatformNodeWorkerDrained",
+          "payload_type": "WorkerDrainReceipt",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when a Node worker host completes graceful epoch draining."
+        }
+      ],
+      "invariants": [
+        "INV-PLAT-001",
+        "INV-PLAT-002",
+        "INV-PLAT-004"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PLAT-003",
+      "title": "React UI Micro-Adapter Contract",
+      "owner_subsystem": "S19",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Thin Layer-3 React RSC/Client UI micro-adapter for adapters/@objectcore/ui-react projecting S06::HumanExperienceIR into typed React slot descriptors while preserving accessibility attributes and deterministic SSR/client hydration digests.",
+      "operations": [
+        {
+          "name": "BindReactSurfaceRegistry",
+          "description": "Binds component intent keys from S06::HumanExperienceIR to React component slot adapters.",
+          "capability_required": "OC-CAP-PLAT-UI-REGISTER",
+          "input_type": "ReactSlotBindingMap",
+          "output_type": "ReactSlotRegistryReceipt",
+          "errors": [
+            {
+              "code": "E_PLAT_REACT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-UI-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_REACT_UNREGISTERED_SLOT",
+              "description": "Slot binding entry references an invalid or empty component_intent.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "All entries specify non-empty component_intent and valid a11y_role"
+          ],
+          "postconditions": [
+            "Returns deterministic registry digest covering bound React slot adapters"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RenderReactServerTree",
+          "description": "Projects S06::HumanExperienceIR into an immutable ReactServerProjectionDescriptor with hydration island manifests.",
+          "capability_required": "public-pure",
+          "input_type": "ReactRenderRequest",
+          "output_type": "ReactServerProjectionDescriptor",
+          "errors": [
+            {
+              "code": "E_PLAT_REACT_UNREGISTERED_SLOT",
+              "description": "HumanExperienceIR references a component intent absent from slot registry.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_REACT_A11Y_ATTR_DROPPED",
+              "description": "Projected tree dropped a mandatory ARIA or WCAG attribute.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_REACT_IR_VERSION_UNSUPPORTED",
+              "description": "Supplied HumanExperienceIR schema version is unsupported by adapter.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "human_ir is compiled and verified by S06"
+          ],
+          "postconditions": [
+            "Produces deterministic ssr_tree_digest_hex preserving 100% of ARIA attributes"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "HydrateReactClientSlot",
+          "description": "Attaches interactive client islands while verifying SSR/client structural digest equality.",
+          "capability_required": "public-pure",
+          "input_type": "ReactClientHydrationRequest",
+          "output_type": "ReactHydrationBindingResult",
+          "errors": [
+            {
+              "code": "E_PLAT_REACT_HYDRATION_DIGEST_MISMATCH",
+              "description": "Client island digest differs from SSR projection digest.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "ssr_tree_digest_hex is non-empty 64-char hex"
+          ],
+          "postconditions": [
+            "hydrated equals true iff client_tree_digest_hex matches ssr_tree_digest_hex"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "ReactSlotBindingEntry": {
+          "kind": "struct",
+          "description": "Mapping between canonical component intent and React slot component.",
+          "fields": {
+            "component_intent": { "type": "string", "required": true },
+            "react_module_ref": { "type": "string", "required": true },
+            "is_client_island": { "type": "boolean", "required": true },
+            "a11y_role": { "type": "string", "required": true }
+          }
+        },
+        "ReactSlotBindingMap": {
+          "kind": "struct",
+          "description": "Complete React component slot binding map.",
+          "extensible": true,
+          "fields": {
+            "registry_id": { "type": "string", "required": true },
+            "ir_version": { "type": "string", "required": true },
+            "bindings": { "type": "ReactSlotBindingEntry[]", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "ReactSlotRegistryReceipt": {
+          "kind": "struct",
+          "description": "Confirmation receipt for bound React slot registry.",
+          "fields": {
+            "registry_id": { "type": "string", "required": true },
+            "bound_count": { "type": "uint32", "required": true },
+            "registry_digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "ReactRenderRequest": {
+          "kind": "struct",
+          "description": "Input payload for RenderReactServerTree.",
+          "fields": {
+            "human_ir": { "type": "S06::HumanExperienceIR", "required": true },
+            "registry_id": { "type": "string", "required": true },
+            "locale": { "type": "string", "required": true }
+          }
+        },
+        "ReactHydrationIslandSpec": {
+          "kind": "struct",
+          "description": "Deterministic client island hydration descriptor.",
+          "fields": {
+            "island_id": { "type": "string", "required": true },
+            "slot_name": { "type": "string", "required": true },
+            "props_digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "ReactServerProjectionDescriptor": {
+          "kind": "struct",
+          "description": "SSR React tree projection descriptor with island manifests.",
+          "fields": {
+            "projection_id": { "type": "string", "required": true },
+            "ssr_tree_digest_hex": { "type": "string", "required": true },
+            "islands": { "type": "ReactHydrationIslandSpec[]", "required": true },
+            "a11y_preserved": { "type": "boolean", "required": true }
+          }
+        },
+        "ReactClientHydrationRequest": {
+          "kind": "struct",
+          "description": "Input payload for HydrateReactClientSlot.",
+          "fields": {
+            "island_id": { "type": "string", "required": true },
+            "ssr_tree_digest_hex": { "type": "string", "required": true },
+            "client_tree_digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "ReactHydrationBindingResult": {
+          "kind": "struct",
+          "description": "Client hydration verification result.",
+          "fields": {
+            "island_id": { "type": "string", "required": true },
+            "hydrated": { "type": "boolean", "required": true },
+            "digest_matched": { "type": "boolean", "required": true }
+          }
+        },
+        "ReactHydrationMismatchEvent": {
+          "kind": "struct",
+          "description": "Diagnostic telemetry event emitted on SSR/client hydration mismatch.",
+          "fields": {
+            "island_id": { "type": "string", "required": true },
+            "expected_digest_hex": { "type": "string", "required": true },
+            "actual_digest_hex": { "type": "string", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PLAT-REACT-HYDRATION-MISMATCH",
+          "name": "PlatformReactHydrationMismatch",
+          "payload_type": "ReactHydrationMismatchEvent",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when client React hydration digest diverges from SSR projection digest."
+        }
+      ],
+      "invariants": [
+        "INV-PLAT-001",
+        "INV-PLAT-002",
+        "INV-PLAT-005",
+        "INV-PLAT-006"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PLAT-004",
+      "title": "Web Components UI Micro-Adapter Contract",
+      "owner_subsystem": "S19",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Thin Layer-3 Web Components UI micro-adapter for adapters/@objectcore/ui-web-components projecting S06::HumanExperienceIR into Declarative Shadow DOM custom elements with ElementInternals WCAG preservation and PII-free telemetry hooks.",
+      "operations": [
+        {
+          "name": "DefineCustomElementSlot",
+          "description": "Registers a standards-compliant custom element tag mapping a component intent to Declarative Shadow DOM.",
+          "capability_required": "OC-CAP-PLAT-WC-REGISTER",
+          "input_type": "CustomElementSlotDefinition",
+          "output_type": "CustomElementRegistryReceipt",
+          "errors": [
+            {
+              "code": "E_PLAT_WC_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-WC-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_WC_INVALID_ELEMENT_TAG",
+              "description": "Element tag violates custom element hyphenation or oc-* naming rule.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "tag_name starts with oc- and contains only lowercase ASCII letters and hyphens"
+          ],
+          "postconditions": [
+            "Returns deterministic CustomElementRegistryReceipt"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RenderDeclarativeShadowSurface",
+          "description": "Projects S06::HumanExperienceIR into a Declarative Shadow DOM markup tree with ElementInternals accessibility invariants.",
+          "capability_required": "public-pure",
+          "input_type": "ShadowSurfaceRenderRequest",
+          "output_type": "DeclarativeShadowTree",
+          "errors": [
+            {
+              "code": "E_PLAT_WC_SHADOW_TREE_INVALID",
+              "description": "Generated Shadow DOM tree contains unbalanced templates or invalid slots.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_WC_A11Y_INTERNALS_VIOLATION",
+              "description": "ElementInternals role, label, or focus state violated WCAG structural invariants.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "human_ir is compiled and verified by S06"
+          ],
+          "postconditions": [
+            "Returns DeclarativeShadowTree with verified A11yInternalsSnapshot"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "EmitWebComponentTelemetryHook",
+          "description": "Emits strictly PII-scrubbed rendering telemetry from custom element hooks.",
+          "capability_required": "OC-CAP-PLAT-WC-TELEMETRY",
+          "input_type": "SurfaceTelemetryHookRequest",
+          "output_type": "SurfaceTelemetryEnvelope",
+          "errors": [
+            {
+              "code": "E_PLAT_WC_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-PLAT-WC-TELEMETRY capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PLAT_WC_TELEMETRY_PII_REJECTED",
+              "description": "Telemetry payload contained unredacted PII fields and was rejected fail-closed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "pii_scrubbed equals true"
+          ],
+          "postconditions": [
+            "Emits PII-free SurfaceTelemetryEnvelope"
+          ],
+          "idempotency": "non-idempotent-append",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "ShadowRootMode": {
+          "kind": "enum",
+          "description": "Shadow DOM encapsulation mode.",
+          "variants": ["OPEN", "CLOSED"]
+        },
+        "CustomElementSlotDefinition": {
+          "kind": "struct",
+          "description": "Custom element definition binding oc-* tag to canonical component intent.",
+          "extensible": true,
+          "fields": {
+            "tag_name": { "type": "string", "required": true },
+            "component_intent": { "type": "string", "required": true },
+            "shadow_mode": { "type": "ShadowRootMode", "required": true },
+            "form_associated": { "type": "boolean", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "CustomElementRegistryReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming custom element slot definition.",
+          "fields": {
+            "tag_name": { "type": "string", "required": true },
+            "registry_digest_hex": { "type": "string", "required": true }
+          }
+        },
+        "ShadowSurfaceRenderRequest": {
+          "kind": "struct",
+          "description": "Input payload for RenderDeclarativeShadowSurface.",
+          "fields": {
+            "human_ir": { "type": "S06::HumanExperienceIR", "required": true },
+            "shadow_mode": { "type": "ShadowRootMode", "required": true },
+            "locale": { "type": "string", "required": true }
+          }
+        },
+        "A11yInternalsSnapshot": {
+          "kind": "struct",
+          "description": "Verified ElementInternals ARIA role and focusability snapshot.",
+          "fields": {
+            "aria_roles_verified": { "type": "uint32", "required": true },
+            "focus_delegates_valid": { "type": "boolean", "required": true },
+            "wcag_compliant": { "type": "boolean", "required": true }
+          }
+        },
+        "DeclarativeShadowTree": {
+          "kind": "struct",
+          "description": "Rendered Declarative Shadow DOM envelope.",
+          "fields": {
+            "root_tag_name": { "type": "string", "required": true },
+            "tree_digest_hex": { "type": "string", "required": true },
+            "slot_names": { "type": "string[]", "required": true },
+            "a11y_internals": { "type": "A11yInternalsSnapshot", "required": true }
+          }
+        },
+        "SurfaceTelemetryHookRequest": {
+          "kind": "struct",
+          "description": "Input payload for EmitWebComponentTelemetryHook.",
+          "fields": {
+            "tag_name": { "type": "string", "required": true },
+            "event_kind": { "type": "string", "required": true },
+            "duration_ms": { "type": "uint32", "required": true },
+            "pii_scrubbed": { "type": "boolean", "required": true }
+          }
+        },
+        "SurfaceTelemetryEnvelope": {
+          "kind": "struct",
+          "description": "PII-scrubbed Web Component telemetry record.",
+          "fields": {
+            "envelope_id": { "type": "string", "required": true },
+            "tag_name": { "type": "string", "required": true },
+            "event_kind": { "type": "string", "required": true },
+            "duration_ms": { "type": "uint32", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PLAT-WC-RENDERED",
+          "name": "PlatformWebComponentRendered",
+          "payload_type": "DeclarativeShadowTree",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when a Declarative Shadow DOM surface renders cleanly."
+        }
+      ],
+      "invariants": [
+        "INV-PLAT-001",
+        "INV-PLAT-002",
+        "INV-PLAT-007",
+        "INV-PLAT-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

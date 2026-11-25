@@ -1,0 +1,812 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C03",
+  "owner_subsystem": "S03",
+  "spec_doc": "spec/03-executable-state-machines.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-FSM-001",
+      "title": "Statechart Registry & Static Model Checker",
+      "owner_subsystem": "S03",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Hierarchical and orthogonal statechart registry enforcing static structural well-formedness, reachability, deadlock-freedom, Tarjan-SCC livelock-freedom, and orthogonal conflict-freedom prior to execution.",
+      "operations": [
+        {
+          "name": "RegisterStateMachine",
+          "description": "Runs exhaustive static model checking on StatechartSpec and persists the certified spec and VerifiedSpecReceipt in S02.",
+          "capability_required": "OC-CAP-FSM-SPEC-REGISTER",
+          "input_type": "RegisterStateMachineRequest",
+          "output_type": "VerifiedSpecReceipt",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-SPEC-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INVALID_SPEC_STRUCTURE",
+              "description": "Statechart hierarchy has cycles, invalid initial children, or overlapping orthogonal regions.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_UNREACHABLE_STATE",
+              "description": "One or more states cannot be reached from initial configuration C0.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_DEADLOCK_DETECTED",
+              "description": "Non-terminal/non-safe-rest configuration has no path to terminal or safe-rest states.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_LIVELOCK_DETECTED",
+              "description": "Tarjan SCC check detected an unbounded internal cycle without ranking variant.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_NONDETERMINISTIC_TRANSITION",
+              "description": "Equal-priority overlapping transitions enabled in the same region.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_ORTHOGONAL_CONFLICT",
+              "description": "Concurrent orthogonal transitions have non-disjoint exit sets without priority override.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_MODEL_STATE_EXPLOSION",
+              "description": "Reachable configuration count exceeded static bound max_states_checked.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-FSM-SPEC-REGISTER, global_coord, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Executes full static model check: well-formedness, reachability, deadlock-freedom, Tarjan SCC livelock-freedom, orthogonal conflict-freedom",
+            "Persists StatechartSpec and VerifiedSpecReceipt in S02 via OC-CTR-GRAPH-001::AppendAssertion"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyStatechartModel",
+          "description": "Executes pure, side-effect-free static model verification on a candidate StatechartSpec and returns a ModelCheckReport.",
+          "capability_required": "public-pure",
+          "input_type": "StatechartSpec",
+          "output_type": "ModelCheckReport",
+          "errors": [
+            {
+              "code": "E_FSM_INVALID_SPEC_STRUCTURE",
+              "description": "Malformed state hierarchy or missing transition target/guard.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_UNREACHABLE_STATE",
+              "description": "Statechart contains unreachable states.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_DEADLOCK_DETECTED",
+              "description": "Statechart contains reachable deadlock configuration.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_LIVELOCK_DETECTED",
+              "description": "Statechart contains unbounded internal cycle.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_NONDETERMINISTIC_TRANSITION",
+              "description": "Ambiguous equal-priority transition collision.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_ORTHOGONAL_CONFLICT",
+              "description": "Conflicting orthogonal exit sets.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_MODEL_STATE_EXPLOSION",
+              "description": "Checked configurations exceeded static bound.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Pure verification input with zero persistence side effects"
+          ],
+          "postconditions": [
+            "Returns checked_configurations_count, reachable_states_count, and counterexample witnesses if any property fails"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "GetStateMachineSpec",
+          "description": "Retrieves an immutable, digest-verified StatechartSpec and its VerifiedSpecReceipt from S02.",
+          "capability_required": "OC-CAP-FSM-SPEC-READ",
+          "input_type": "GetStateMachineSpecRequest",
+          "output_type": "VerifiedStatechartBundle",
+          "errors": [
+            {
+              "code": "E_FSM_SPEC_NOT_VERIFIED",
+              "description": "Requested machine_id has no VerifiedSpecReceipt in S02.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-SPEC-READ capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-FSM-SPEC-READ, global_coord, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Returns immutable StatechartSpec matching VerifiedSpecReceipt digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "MachineId": {
+          "kind": "primitive",
+          "description": "Canonical state machine identifier matching OC-FSM-[A-Z0-9-]+.",
+          "base_type": "string"
+        },
+        "StateId": {
+          "kind": "primitive",
+          "description": "Dotted hierarchical state identifier.",
+          "base_type": "string"
+        },
+        "StateKind": {
+          "kind": "enum",
+          "description": "Statechart node classification.",
+          "variants": [
+            "ATOMIC",
+            "COMPOSITE",
+            "ORTHOGONAL",
+            "TERMINAL",
+            "SAFE_REST",
+            "HISTORY_SHALLOW",
+            "HISTORY_DEEP"
+          ]
+        },
+        "ActionDef": {
+          "kind": "struct",
+          "description": "Declarative pure/attested entry, exit, or transition action descriptor.",
+          "fields": {
+            "action_id": { "type": "string", "required": true },
+            "kind": { "type": "EMIT_EVENT | LOCK_SNAPSHOT | RECORD_PROOF_BINDING | POINTER_REVERT", "required": true },
+            "params": { "type": "S02::CanonicalMap", "required": true }
+          }
+        },
+        "FSMEventSpec": {
+          "kind": "struct",
+          "description": "Typed event declaration in a StatechartSpec.",
+          "fields": {
+            "event_type": { "type": "string", "required": true },
+            "payload_schema_id": { "type": "string", "required": true },
+            "is_internal": { "type": "boolean", "required": true }
+          }
+        },
+        "StateDef": {
+          "kind": "struct",
+          "description": "Node definition in a hierarchical/orthogonal StatechartSpec.",
+          "fields": {
+            "state_id": { "type": "StateId", "required": true },
+            "kind": { "type": "StateKind", "required": true },
+            "parent_id": { "type": "StateId | null", "required": true },
+            "region_id": { "type": "string | null", "required": true },
+            "initial_child_id": { "type": "StateId | null", "required": true },
+            "entry_actions": { "type": "ActionDef[]", "required": true },
+            "exit_actions": { "type": "ActionDef[]", "required": true }
+          }
+        },
+        "TransitionDef": {
+          "kind": "struct",
+          "description": "Prioritized statechart transition edge bound to a ProofCarryingGuard.",
+          "fields": {
+            "transition_id": { "type": "string", "required": true },
+            "from_state": { "type": "StateId", "required": true },
+            "event_type": { "type": "string", "required": true },
+            "guard_id": { "type": "string", "required": true },
+            "priority": { "type": "int32", "required": true },
+            "to_state": { "type": "StateId", "required": true },
+            "kind": { "type": "EXTERNAL | INTERNAL | LOCAL", "required": true },
+            "transition_actions": { "type": "ActionDef[]", "required": true },
+            "max_retry_bound": { "type": "uint16 | null", "required": true }
+          }
+        },
+        "ProofRequirement": {
+          "kind": "struct",
+          "description": "Conjunction/disjunction requirement mapping a guard slot to S01::ProofKind and predicate_id.",
+          "fields": {
+            "acceptable_proofs": { "type": "ProofPredicatePair[]", "required": true }
+          }
+        },
+        "ProofPredicatePair": {
+          "kind": "struct",
+          "description": "Exact S01::ProofKind and OC-PROOF-* predicate identifier pair.",
+          "fields": {
+            "proof_kind": { "type": "S01::ProofKind", "required": true },
+            "predicate_id": { "type": "string", "required": true }
+          }
+        },
+        "ProofCarryingGuard": {
+          "kind": "struct",
+          "description": "Cryptographically verified transition guard combining capability, S01 ProofReceipts, optional quorum, and pure GuardAST.",
+          "fields": {
+            "guard_id": { "type": "string", "required": true },
+            "predicate_expr": { "type": "GuardAST", "required": true },
+            "required_proofs": { "type": "ProofRequirement[]", "required": true },
+            "required_cap_action": { "type": "string", "required": true },
+            "min_quorum": { "type": "uint16", "required": true },
+            "max_proof_age_secs": { "type": "uint64 | null", "required": true },
+            "custom_guard_id": { "type": "string | null", "required": true }
+          }
+        },
+        "StatechartSpec": {
+          "kind": "struct",
+          "description": "Complete hierarchical/orthogonal statechart specification.",
+          "extensible": true,
+          "fields": {
+            "machine_id": { "type": "MachineId", "required": true },
+            "semver": { "type": "string", "required": true },
+            "initial_state": { "type": "StateId", "required": true },
+            "max_rtc_microsteps": { "type": "uint16", "required": true },
+            "states": { "type": "StateDef[]", "required": true },
+            "events": { "type": "FSMEventSpec[]", "required": true },
+            "guards": { "type": "ProofCarryingGuard[]", "required": true },
+            "transitions": { "type": "TransitionDef[]", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "VerifiedSpecReceipt": {
+          "kind": "struct",
+          "description": "Receipt certifying a StatechartSpec passed all static model checks and committed to S02.",
+          "fields": {
+            "machine_id": { "type": "MachineId", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true },
+            "checked_configurations_count": { "type": "uint32", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "verified_at_ns": { "type": "int64", "required": true }
+          }
+        },
+        "ModelViolationWitness": {
+          "kind": "struct",
+          "description": "Counterexample trace for a failed static statechart property.",
+          "fields": {
+            "error_code": { "type": "string", "required": true },
+            "trace_configs": { "type": "StateId[][]", "required": true },
+            "description": { "type": "string", "required": true }
+          }
+        },
+        "ModelCheckReport": {
+          "kind": "struct",
+          "description": "Static verification report returned by VerifyStatechartModel.",
+          "fields": {
+            "passed": { "type": "boolean", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true },
+            "checked_configurations_count": { "type": "uint32", "required": true },
+            "reachable_states_count": { "type": "uint32", "required": true },
+            "violations": { "type": "ModelViolationWitness[]", "required": true }
+          }
+        },
+        "RegisterStateMachineRequest": {
+          "kind": "struct",
+          "description": "Input payload for RegisterStateMachine.",
+          "fields": {
+            "spec": { "type": "StatechartSpec", "required": true },
+            "max_states_checked": { "type": "uint32", "required": true, "default": 65536 },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "GetStateMachineSpecRequest": {
+          "kind": "struct",
+          "description": "Input payload for GetStateMachineSpec.",
+          "fields": {
+            "machine_id": { "type": "MachineId", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest | null", "required": false, "default": null },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "VerifiedStatechartBundle": {
+          "kind": "struct",
+          "description": "Immutable StatechartSpec paired with its VerifiedSpecReceipt.",
+          "fields": {
+            "spec": { "type": "StatechartSpec", "required": true },
+            "receipt": { "type": "VerifiedSpecReceipt", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-FSM-SPEC-REGISTERED",
+          "name": "StateMachineRegistered",
+          "payload_type": "VerifiedSpecReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a StatechartSpec passes static verification and persists in S02."
+        },
+        {
+          "event_id": "OC-EVT-FSM-MODEL-CHECK-FAILED",
+          "name": "StateMachineModelCheckFailed",
+          "payload_type": "ModelCheckReport",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when static reachability, deadlock, or livelock verification rejects a StatechartSpec."
+        }
+      ],
+      "invariants": [
+        "INV-FSM-001",
+        "INV-FSM-002",
+        "INV-FSM-003",
+        "INV-FSM-004",
+        "INV-FSM-005",
+        "INV-FSM-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-FSM-002",
+      "title": "Proof-Carrying Transition Executor, Ledger & Custom Guard Registry",
+      "owner_subsystem": "S03",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Atomic Run-to-Completion transition execution with S01-delegated ProofCarryingGuard verification, dry-run simulation, pure CustomGuardRegistry, and hash-chained TransitionReceipt ledger persisted in S02.",
+      "operations": [
+        {
+          "name": "InstantiateMachine",
+          "description": "Creates a new FSM instance in S02 bound to a statically verified StatechartSpec at initial configuration C0 and seq_num 0.",
+          "capability_required": "OC-CAP-FSM-INSTANCE-CREATE",
+          "input_type": "InstantiateMachineRequest",
+          "output_type": "FSMInstanceState",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-INSTANCE-CREATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_SPEC_NOT_VERIFIED",
+              "description": "Target machine_id and spec_digest have no VerifiedSpecReceipt.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INSTANCE_EXISTS",
+              "description": "An instance with the same instance_id already exists.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Target machine_id and spec_digest hold a valid VerifiedSpecReceipt",
+            "S01::VerifyCapability(cap_token, OC-CAP-FSM-INSTANCE-CREATE, lattice_coord, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Creates FSMInstance node in S02 at initial configuration C0, current_seq_num = 0, and head_receipt_hash = GENESIS_HASH"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RequestTransition",
+          "description": "Executes an atomic proof-carrying RTC transition after S01 verifies capability, ProofReceipts, and QuorumAttestations, appending a hash-chained TransitionReceipt to S02.",
+          "capability_required": "OC-CAP-FSM-TRANSITION-EXECUTE",
+          "input_type": "RequestTransitionInput",
+          "output_type": "TransitionReceipt",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-TRANSITION-EXECUTE or guard required_cap_action.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INSTANCE_NOT_FOUND",
+              "description": "Target instance_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_TERMINAL_STATE_LOCKED",
+              "description": "Instance is in a TERMINAL state accepting zero outgoing transitions.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_CONCURRENT_MODIFICATION",
+              "description": "Optimistic concurrency check failed (expected_seq_num != current_seq_num).",
+              "retryable": true
+            },
+            {
+              "code": "E_FSM_NO_ENABLED_TRANSITION",
+              "description": "No transition matches active configuration and event_type.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_GUARD_PROOF_MISSING",
+              "description": "One or more required ProofReceipts for ProofCarryingGuard were omitted.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_GUARD_PROOF_INVALID",
+              "description": "S01::VerifyProofReceipt rejected one or more supplied ProofReceipts.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_QUORUM_INSUFFICIENT",
+              "description": "Verified distinct HUMAN_ROOT signers fewer than guard min_quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_GUARD_PREDICATE_FALSE",
+              "description": "Pure GuardAST or CustomGuard evaluated to false.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_RTC_STEP_OVERFLOW",
+              "description": "Internal RTC micro-steps exceeded max_rtc_microsteps.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_LEDGER_CHAIN_BROKEN",
+              "description": "Existing TransitionReceipt hash chain failed continuity verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "expected_seq_num equals instance.current_seq_num (0 for first transition)",
+            "revocation_frontier and pinned S02 anchor state (root_key_set, committed_merkle_roots, trusted_verifiers) verify required ProofReceipts and QuorumAttestations via S01",
+            "Distinct step signers satisfy >= guard.min_quorum; cumulative QUORUM_COUNT in GuardAST enforces instance.required_quorum_m on terminal approval transitions",
+            "GuardAST evaluates true within max_eval_steps over pinned snapshot"
+          ],
+          "postconditions": [
+            "Executes atomic RTC transition, updates active configuration, emits TransitionReceipt(seq_num = expected_seq_num, prev_receipt_hash = instance.head_receipt_hash), and advances current_seq_num to expected_seq_num + 1 in S02"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "SimulateTransition",
+          "description": "Dry-run evaluates candidate transition, ProofCarryingGuard, and predicted configuration without mutating S02.",
+          "capability_required": "OC-CAP-FSM-INSTANCE-READ",
+          "input_type": "RequestTransitionInput",
+          "output_type": "TransitionSimulationResult",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-INSTANCE-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INSTANCE_NOT_FOUND",
+              "description": "Target instance_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_NO_ENABLED_TRANSITION",
+              "description": "No transition matches active configuration and event_type.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Dry-run evaluation only with zero persistence mutations in S02"
+          ],
+          "postconditions": [
+            "Returns predicted to_config, guard evaluation outcome, missing proofs, and simulated receipt digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "GetInstanceState",
+          "description": "Retrieves current or bi-temporal historical FSMInstanceState from S02.",
+          "capability_required": "OC-CAP-FSM-INSTANCE-READ",
+          "input_type": "GetInstanceStateRequest",
+          "output_type": "FSMInstanceState",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-INSTANCE-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INSTANCE_NOT_FOUND",
+              "description": "Target instance_id does not exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-FSM-INSTANCE-READ, instance.lattice_coord, eval_time) verifies"
+          ],
+          "postconditions": [
+            "Returns active_config, current_seq_num, head_receipt_hash, and tx_commit_hash at requested tx_time"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "VerifyTransitionChain",
+          "description": "Replays an instance TransitionReceipt chain from seq_num 0 to head verifying hash links and S01 canonical digests.",
+          "capability_required": "OC-CAP-FSM-INSTANCE-READ",
+          "input_type": "VerifyTransitionChainRequest",
+          "output_type": "ChainVerificationResult",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-INSTANCE-READ capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_INSTANCE_NOT_FOUND",
+              "description": "Target instance_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_LEDGER_CHAIN_BROKEN",
+              "description": "Contiguous seq_num, prev_receipt_hash, or receipt_hash verification failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Instance exists in S02"
+          ],
+          "postconditions": [
+            "Verifies contiguous seq_num 0..current_seq_num-1 from GENESIS_HASH, prev_receipt_hash linkage, and S01::ComputeCanonicalDigest for every TransitionReceipt"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RegisterCustomGuard",
+          "description": "Registers a statically verified, pure, bounded-step GuardAST predicate under extension point OC-EXT-FSM-CUSTOM-GUARD.",
+          "capability_required": "OC-CAP-FSM-GUARD-REGISTER",
+          "input_type": "CustomGuardSpec",
+          "output_type": "CustomGuardReceipt",
+          "errors": [
+            {
+              "code": "E_FSM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-FSM-GUARD-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_FSM_IMPURE_CUSTOM_GUARD",
+              "description": "GuardAST contains forbidden I/O, non-deterministic ops, or exceeds max_eval_steps <= 4096.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-FSM-GUARD-REGISTER, global_coord, eval_time) verifies",
+            "GuardAST passes static purity and bounded-step check (max_eval_steps <= 4096)"
+          ],
+          "postconditions": [
+            "Registers immutable pure guard predicate indexed by custom_guard_id and guard_digest"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "InstanceId": {
+          "kind": "primitive",
+          "description": "UUIDv7 identifier of an active FSM instance.",
+          "base_type": "string"
+        },
+        "GuardAST": {
+          "kind": "union",
+          "description": "Bounded pure AST grammar permitted in ProofCarryingGuards and CustomGuardSpecs.",
+          "variants": [
+            "AND",
+            "OR",
+            "NOT",
+            "CMP",
+            "IN_STATE",
+            "PROOF_ATTR",
+            "SNAPSHOT_ATTR",
+            "QUORUM_COUNT",
+            "BOUNDED_QUANTIFIER"
+          ]
+        },
+        "InstantiateMachineRequest": {
+          "kind": "struct",
+          "description": "Input payload for InstantiateMachine.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "machine_id": { "type": "MachineId", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "required_quorum_m": { "type": "uint16 | null", "required": false, "default": null },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RequestTransitionInput": {
+          "kind": "struct",
+          "description": "Input payload for RequestTransition and SimulateTransition.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "expected_seq_num": { "type": "uint64", "required": true },
+            "event_type": { "type": "string", "required": true },
+            "event_payload": { "type": "S02::CanonicalMap", "required": true },
+            "proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "quorum_attestations": { "type": "S01::QuorumAttestation[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "pinned_tx_commit": { "type": "S02::TxCommitHash | null", "required": false, "default": null },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "TransitionReceipt": {
+          "kind": "struct",
+          "description": "Immutable hash-chained transition record persisted in S02.",
+          "extensible": true,
+          "fields": {
+            "receipt_id": { "type": "string", "required": true },
+            "machine_id": { "type": "MachineId", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true },
+            "instance_id": { "type": "InstanceId", "required": true },
+            "seq_num": { "type": "uint64", "required": true },
+            "prev_receipt_hash": { "type": "S01::ContentDigest", "required": true },
+            "from_config": { "type": "StateId[]", "required": true },
+            "to_config": { "type": "StateId[]", "required": true },
+            "event_type": { "type": "string", "required": true },
+            "event_digest": { "type": "S01::ContentDigest", "required": true },
+            "guard_id": { "type": "string", "required": true },
+            "guard_evaluation_digest": { "type": "S01::ContentDigest", "required": true },
+            "proof_receipt_hashes": { "type": "S01::ContentDigest[]", "required": true },
+            "quorum_attestation_hashes": { "type": "S01::ContentDigest[]", "required": true },
+            "actor_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token_digest": { "type": "S01::ContentDigest", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true },
+            "receipt_hash": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "TransitionSimulationResult": {
+          "kind": "struct",
+          "description": "Dry-run result emitted by SimulateTransition.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "would_succeed": { "type": "boolean", "required": true },
+            "from_config": { "type": "StateId[]", "required": true },
+            "predicted_to_config": { "type": "StateId[]", "required": true },
+            "missing_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "rejection_code": { "type": "string | null", "required": true },
+            "simulated_receipt_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "GetInstanceStateRequest": {
+          "kind": "struct",
+          "description": "Input payload for GetInstanceState.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "FSMInstanceState": {
+          "kind": "struct",
+          "description": "Current or historical state projection of an FSM instance.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "machine_id": { "type": "MachineId", "required": true },
+            "spec_digest": { "type": "S01::ContentDigest", "required": true },
+            "subject_entity_id": { "type": "string", "required": true },
+            "subject_digest": { "type": "S01::ContentDigest", "required": true },
+            "active_config": { "type": "StateId[]", "required": true },
+            "current_seq_num": { "type": "uint64", "required": true },
+            "head_receipt_hash": { "type": "S01::ContentDigest", "required": true },
+            "required_quorum_m": { "type": "uint16 | null", "required": false, "default": null },
+            "collected_signers": { "type": "string[]", "required": false, "default": [] },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        },
+        "VerifyTransitionChainRequest": {
+          "kind": "struct",
+          "description": "Input payload for VerifyTransitionChain.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ChainVerificationResult": {
+          "kind": "struct",
+          "description": "Result of replaying and verifying an instance TransitionReceipt chain.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "valid": { "type": "boolean", "required": true },
+            "verified_length": { "type": "uint64", "required": true },
+            "head_receipt_hash": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "CustomGuardSpec": {
+          "kind": "struct",
+          "description": "Pure custom guard registration payload for extension point OC-EXT-FSM-CUSTOM-GUARD.",
+          "fields": {
+            "custom_guard_id": { "type": "string", "required": true },
+            "semver": { "type": "string", "required": true },
+            "guard_ast": { "type": "GuardAST", "required": true },
+            "declared_read_attributes": { "type": "string[]", "required": true },
+            "max_eval_steps": { "type": "uint16", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "CustomGuardReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming static purity and registration of a CustomGuardSpec.",
+          "fields": {
+            "custom_guard_id": { "type": "string", "required": true },
+            "guard_digest": { "type": "S01::ContentDigest", "required": true },
+            "tx_commit_hash": { "type": "S02::TxCommitHash", "required": true }
+          }
+        },
+        "GuardRejectionPayload": {
+          "kind": "struct",
+          "description": "Audit payload emitted when a ProofCarryingGuard rejects a transition.",
+          "fields": {
+            "instance_id": { "type": "InstanceId", "required": true },
+            "event_type": { "type": "string", "required": true },
+            "guard_id": { "type": "string", "required": true },
+            "error_code": { "type": "string", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-FSM-INSTANCE-CREATED",
+          "name": "FSMInstanceCreated",
+          "payload_type": "FSMInstanceState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a new FSM instance is anchored in S02."
+        },
+        {
+          "event_id": "OC-EVT-FSM-TRANSITION-COMMITTED",
+          "name": "FSMTransitionCommitted",
+          "payload_type": "TransitionReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a proof-carrying transition commits and advances the ledger chain."
+        },
+        {
+          "event_id": "OC-EVT-FSM-TRANSITION-REJECTED",
+          "name": "FSMTransitionGuardRejected",
+          "payload_type": "GuardRejectionPayload",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when ProofCarryingGuard capability, proof, quorum, or predicate checks reject a transition."
+        }
+      ],
+      "invariants": [
+        "INV-FSM-004",
+        "INV-FSM-005",
+        "INV-FSM-006",
+        "INV-FSM-007",
+        "INV-FSM-008",
+        "INV-FSM-009",
+        "INV-FSM-010"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

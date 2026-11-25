@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://objectcore.ai/schemas/subsystem.schema.json",
+  "title": "ObjectCore Subsystem Manifest",
+  "description": "Schema for registry/subsystems/SXX-*.json defining ownership seams, dependencies, contracts, invariants, and evolution policies.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "code",
+    "name",
+    "description",
+    "layer",
+    "milestone",
+    "requirement_refs",
+    "spec_doc",
+    "owned_target_packages",
+    "dependencies",
+    "exports",
+    "imports",
+    "invariants",
+    "extension_points",
+    "evolution_policy"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^S[0-9]{2}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^OC-[A-Z0-9-]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10
+    },
+    "layer": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "milestone": {
+      "type": "string",
+      "enum": ["M1", "M2", "M3", "M4", "M5", "M6"]
+    },
+    "requirement_refs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^R[1-5](?:\\.[0-9]+|-F[0-9]{2})?$"
+      }
+    },
+    "spec_doc": {
+      "type": "string",
+      "pattern": "^spec/[0-9]{2}-[a-z0-9-]+\\.md$"
+    },
+    "owned_target_packages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:packages|protocols|adapters|apps|contracts|tooling)/@objectcore/[a-z0-9-]+$"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^S[0-9]{2}$"
+      }
+    },
+    "exports": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^OC-(?:CTR|REG)-[A-Z0-9-]+$"
+      }
+    },
+    "imports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from_subsystem", "contract_id", "symbols"],
+        "properties": {
+          "from_subsystem": {
+            "type": "string",
+            "pattern": "^S[0-9]{2}$"
+          },
+          "contract_id": {
+            "type": "string",
+            "pattern": "^OC-CTR-[A-Z0-9-]+$"
+          },
+          "symbols": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*(?:<[^>]+>)?$"
+            }
+          }
+        }
+      }
+    },
+    "invariants": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^INV-(?:SYS|[A-Z0-9-]+)-[0-9]{3}$"
+      }
+    },
+    "extension_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["point_id", "kind", "stability", "capability_required", "description"],
+        "properties": {
+          "point_id": {
+            "type": "string",
+            "pattern": "^OC-(?:REG|EXT)-[A-Z0-9-]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["registry-family", "plugin-port", "guard-hook", "codec-hook"]
+          },
+          "stability": {
+            "type": "string",
+            "enum": ["frozen-tcb", "stable", "evolving"]
+          },
+          "capability_required": {
+            "type": "string",
+            "pattern": "^OC-CAP-[A-Z0-9-]+$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10
+          }
+        }
+      }
+    },
+    "evolution_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hot_swappable", "upgrade_mode", "compatibility_policy", "tcb_ring"],
+      "properties": {
+        "hot_swappable": {
+          "type": "boolean"
+        },
+        "upgrade_mode": {
+          "type": "string",
+          "enum": [
+            "offline-quorum-attestation",
+            "epoch-drain-4phase",
+            "blue-green-edge",
+            "additive-registry-swap"
+          ]
+        },
+        "compatibility_policy": {
+          "type": "string",
+          "enum": [
+            "frozen-tcb-immutable",
+            "additive-only-with-codec",
+            "strict-spi-conformance",
+            "bounded-canary-promote"
+          ]
+        },
+        "tcb_ring": {
+          "type": "string",
+          "enum": [
+            "L0-immutable-tcb",
+            "L1-core-ring",
+            "L2-engine-ring",
+            "L3-adapter-ring",
+            "L4-company-ring"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "layer": { "const": 0 }
+        },
+        "required": ["layer"]
+      },
+      "then": {
+        "properties": {
+          "dependencies": { "maxItems": 0 },
+          "extension_points": { "maxItems": 0 },
+          "evolution_policy": {
+            "properties": {
+              "hot_swappable": { "const": false },
+              "upgrade_mode": { "const": "offline-quorum-attestation" },
+              "compatibility_policy": { "const": "frozen-tcb-immutable" },
+              "tcb_ring": { "const": "L0-immutable-tcb" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "layer": { "minimum": 1 }
+        },
+        "required": ["layer"]
+      },
+      "then": {
+        "properties": {
+          "evolution_policy": {
+            "properties": {
+              "tcb_ring": {
+                "not": { "const": "L0-immutable-tcb" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

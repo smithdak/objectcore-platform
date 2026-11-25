@@ -1,0 +1,236 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S22",
+  "code": "OC-BOOTSTRAP-DOGFOOD",
+  "name": "Day-1 Bootstrapping & Single-Substrate Dogfood Kernel",
+  "description": "Layer-4 Day-1 genesis bootstrapper and single-substrate execution kernel hosting objectcore.ai directly on ObjectCore primitives from t=0 via GenesisBootSequence and mandatory AgentActionEnvelope enforcement with zero shadow backdoors.",
+  "layer": 4,
+  "milestone": "M4",
+  "requirement_refs": [
+    "R3.1",
+    "R3-F01",
+    "R3-F02",
+    "R4.1"
+  ],
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "owned_target_packages": [
+    "apps/@objectcore/objectcore-web",
+    "apps/@objectcore/bootstrap-kernel"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S04",
+    "S06",
+    "S07",
+    "S14",
+    "S21"
+  ],
+  "exports": [
+    "OC-CTR-BOOT-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "VerifyCapabilityInput",
+        "CapabilityVerificationResult",
+        "AttenuateCapabilityInput",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "AttenuateCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "VerifyQuorumInput",
+        "QuorumVerificationResult",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "HyperNodeInput",
+        "HyperEdgeInput",
+        "GraphQueryPattern",
+        "AppendAssertionRequest",
+        "AppendAssertionReceipt",
+        "QueryAtRequest",
+        "QueryResult",
+        "RoleCardinality",
+        "RoleVocabularySpec",
+        "AppendAssertion",
+        "QueryAt",
+        "RegisterRoleVocabulary"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "AxisPoset",
+        "AxisPosetSpec",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraphRequest",
+        "RegisterAxisPoset",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "BranchStatus",
+        "SpeculativeBranch",
+        "ForkBranchRequest",
+        "ForkBranch"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ProofBundle",
+        "VerifyProofBundleInput",
+        "ProofBundleVerificationResult",
+        "VerifyProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-002",
+      "symbols": [
+        "CanonicalAgentEntity",
+        "AgentAffordanceContract",
+        "AgentClaimBinding",
+        "AgentPolicyGuard",
+        "AgentSurfaceIR",
+        "CompileAgentSurface"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-001",
+      "symbols": [
+        "ProtocolFamily",
+        "SessionId",
+        "ProtocolSemver",
+        "ProtocolTransportSpec",
+        "BindProtocolTransportRequest",
+        "TransportBindingReceipt",
+        "SessionHandshakeRequest",
+        "SessionHandshakeResponse",
+        "DelegateSessionCapabilityRequest",
+        "CloseSessionRequest",
+        "SessionCloseReceipt",
+        "BindProtocolTransport",
+        "NegotiateSession",
+        "DelegateSessionCapability",
+        "CloseSession"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-002",
+      "symbols": [
+        "TxSnapshotHash",
+        "ValidTimeWindow",
+        "ProtocolVerb",
+        "DeterministicResponseEnvelope",
+        "QueryVerbRequest",
+        "ExecuteQuery"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "ExtensionFamily",
+        "TcbRingTag",
+        "ExtensionStatus",
+        "CodecDescriptor",
+        "ExtensionManifest",
+        "RegisterExtensionInput",
+        "ExtensionRegistrationReceipt",
+        "ResolveExtensionInput",
+        "ExtensionBindingRecord",
+        "RegisterExtension",
+        "ResolveActiveExtension"
+      ]
+    },
+    {
+      "from_subsystem": "S21",
+      "contract_id": "OC-CTR-GOV-001",
+      "symbols": [
+        "PrincipalRole",
+        "TeamId",
+        "AutonomyBudget",
+        "ConstitutionalPolicyContract",
+        "CustodyActionInput",
+        "CustodyVerificationReceipt",
+        "VerifyRootCustodyAction"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-BOOT-001",
+    "INV-BOOT-002",
+    "INV-BOOT-003",
+    "INV-BOOT-004",
+    "INV-BOOT-005",
+    "INV-BOOT-006"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "blue-green-edge",
+    "compatibility_policy": "bounded-canary-promote",
+    "tcb_ring": "L4-company-ring"
+  }
+}

@@ -1,0 +1,624 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C08",
+  "owner_subsystem": "S08",
+  "spec_doc": "spec/08-bounded-institutional-memory.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-MEM-001",
+      "title": "Bounded Memory Quotas, Causal-Decay Scoring & Crypto-Erasure",
+      "owner_subsystem": "S08",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Enforces hard entry/byte capacity quotas across EPISODIC and PROCEDURAL memory classes, fixed-point exponential causal-decay scoring, and irreversible envelope-encrypted cryptographic erasure (crypto-erasure) reconciling S02 append-only immutability with TTL and quota eviction.",
+      "operations": [
+        {
+          "name": "ConfigureMemoryQuota",
+          "description": "Configures capacity, TTL, decay half-life, and watermark eviction bounds per (tenant_id, lattice_scope, memory_class).",
+          "capability_required": "OC-CAP-MEM-QUOTA-WRITE",
+          "input_type": "ConfigureMemoryQuotaRequest",
+          "output_type": "MemoryQuotaPolicy",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-QUOTA-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_INVALID_TTL",
+              "description": "Quota TTL, decay half-life, or watermark bounds are non-positive or invalid.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-QUOTA-WRITE, policy.lattice_scope, eval_time_ns) verifies",
+            "policy.max_ttl_ns > 0 and policy.decay_half_life_ns > 0 and 1 <= policy.target_watermark_bps <= 9500"
+          ],
+          "postconditions": [
+            "Persists bounded quota policy in S02 via S02::AppendAssertion"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ScoreAndCompact",
+          "description": "Computes fixed-point causal-decay retention scores for active memories, counts both ACTIVE and QUARANTINED entries against hard (max_entries, max_bytes) quotas, evicts lowest-scoring unpinned ACTIVE entries first down to target_watermark_bps, crypto-erases expired-TTL/valid-window or POISON_CONFIRMED quarantined entries on sweep, and fails closed with E_MEM_QUOTA_EXCEEDED if active + quarantined still exhausts quota.",
+          "capability_required": "OC-CAP-MEM-COMPACT",
+          "input_type": "ScoreAndCompactRequest",
+          "output_type": "CompactionReport",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-COMPACT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_QUOTA_EXCEEDED",
+              "description": "Pinned ACTIVE entries plus unexpired non-poison-confirmed QUARANTINED entries exhaust hard max_entries or max_bytes limits.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-COMPACT, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Evicted unpinned ACTIVE and expired/poison-confirmed QUARANTINED entries undergo DEK shredding and emit signed ErasureAttestations",
+            "Remaining utilization satisfies active_entries + quarantined_entries <= max_entries and active_bytes + quarantined_bytes <= max_bytes"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "CryptoEraseExpired",
+          "description": "Irreversibly destroys per-entry Data Encryption Keys (DEKs) for entries whose TTL or valid_window expired, reclaiming ciphertext slabs and marking S02 envelopes CRYPTO_ERASED.",
+          "capability_required": "OC-CAP-MEM-ERASE",
+          "input_type": "CryptoEraseExpiredRequest",
+          "output_type": "ErasureAttestation",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-ERASE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_ENTRY_NOT_FOUND",
+              "description": "No target memory entry matches criteria.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-ERASE, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Shreds DEKs irreversibly and appends ErasureAttestation to S02 ledger"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "GetQuotaTelemetry",
+          "description": "Returns deterministic entry count, byte utilization, and quarantine metrics for a quota envelope.",
+          "capability_required": "OC-CAP-MEM-READ",
+          "input_type": "GetQuotaTelemetryRequest",
+          "output_type": "QuotaUtilizationReport",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-READ capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-READ, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Returns QuotaUtilizationReport over pinned snapshot"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "MemoryClass": {
+          "kind": "enum",
+          "description": "Institutional memory storage class with isolated quota envelopes.",
+          "variants": [
+            "EPISODIC",
+            "PROCEDURAL"
+          ]
+        },
+        "MemoryEntryStatus": {
+          "kind": "enum",
+          "description": "Lifecycle status of an envelope-encrypted institutional memory entry.",
+          "variants": [
+            "ACTIVE",
+            "QUARANTINED",
+            "CRYPTO_ERASED"
+          ]
+        },
+        "ErasureReason": {
+          "kind": "enum",
+          "description": "Auditable reason for irreversible DEK shredding and crypto-erasure.",
+          "variants": [
+            "TTL_EXPIRED",
+            "VALID_WINDOW_EXPIRED",
+            "QUOTA_EVICTION",
+            "POISON_CONFIRMED",
+            "TENANT_PURGE"
+          ]
+        },
+        "MemoryQuotaPolicy": {
+          "kind": "struct",
+          "description": "Hard capacity, TTL, and fixed-point decay parameters for a memory class.",
+          "fields": {
+            "policy_id": { "type": "string", "required": true },
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "max_entries": { "type": "uint32", "required": true },
+            "max_bytes": { "type": "uint64", "required": true },
+            "max_ttl_ns": { "type": "int64", "required": true },
+            "decay_half_life_ns": { "type": "int64", "required": true },
+            "target_watermark_bps": { "type": "uint16", "required": true },
+            "policy_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ConfigureMemoryQuotaRequest": {
+          "kind": "struct",
+          "description": "Input payload for ConfigureMemoryQuota.",
+          "fields": {
+            "policy": { "type": "MemoryQuotaPolicy", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ErasureAttestation": {
+          "kind": "struct",
+          "description": "Signed audit record attesting irreversible DEK destruction and slab reclamation.",
+          "fields": {
+            "attestation_id": { "type": "string", "required": true },
+            "erased_memory_ids": { "type": "MemoryId[]", "required": true },
+            "key_slot_ids": { "type": "string[]", "required": true },
+            "reason": { "type": "ErasureReason", "required": true },
+            "erased_at_tx": { "type": "uint64", "required": true },
+            "erased_at_ns": { "type": "int64", "required": true },
+            "attestation_digest": { "type": "S01::ContentDigest", "required": true },
+            "kernel_principal": { "type": "S01::PrincipalId", "required": true },
+            "kernel_signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "ScoreAndCompactRequest": {
+          "kind": "struct",
+          "description": "Input payload for ScoreAndCompact.",
+          "fields": {
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "CompactionReport": {
+          "kind": "struct",
+          "description": "Deterministic summary of scored, retained, and evicted memory entries.",
+          "fields": {
+            "evaluated_count": { "type": "uint32", "required": true },
+            "evicted_count": { "type": "uint32", "required": true },
+            "reclaimed_bytes": { "type": "uint64", "required": true },
+            "erasure_attestation": { "type": "ErasureAttestation | null", "required": true },
+            "remaining_entries": { "type": "uint32", "required": true },
+            "remaining_bytes": { "type": "uint64", "required": true }
+          }
+        },
+        "CryptoEraseExpiredRequest": {
+          "kind": "struct",
+          "description": "Input payload for CryptoEraseExpired.",
+          "fields": {
+            "tenant_id": { "type": "string", "required": true },
+            "memory_ids": { "type": "MemoryId[]", "required": true },
+            "reason": { "type": "ErasureReason", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "GetQuotaTelemetryRequest": {
+          "kind": "struct",
+          "description": "Input payload for GetQuotaTelemetry.",
+          "fields": {
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "QuotaUtilizationReport": {
+          "kind": "struct",
+          "description": "Current utilization metrics across active and quarantined memory entries counted against hard (max_entries, max_bytes) bounds.",
+          "fields": {
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "active_entries": { "type": "uint32", "required": true },
+            "quarantined_entries": { "type": "uint32", "required": true },
+            "active_bytes": { "type": "uint64", "required": true },
+            "quarantined_bytes": { "type": "uint64", "required": true },
+            "max_entries": { "type": "uint32", "required": true },
+            "max_bytes": { "type": "uint64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-MEM-QUOTA-CONFIGURED",
+          "name": "MemoryQuotaConfigured",
+          "payload_type": "MemoryQuotaPolicy",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a bounded quota policy is created or updated."
+        },
+        {
+          "event_id": "OC-EVT-MEM-COMPACTED",
+          "name": "MemoryStoreCompacted",
+          "payload_type": "CompactionReport",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted after causal-decay scoring and watermark eviction."
+        },
+        {
+          "event_id": "OC-EVT-MEM-CRYPTO-ERASED",
+          "name": "MemoryCryptoErased",
+          "payload_type": "ErasureAttestation",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when DEKs are shredded and ciphertext slabs reclaimed."
+        }
+      ],
+      "invariants": [
+        "INV-MEM-001",
+        "INV-MEM-002",
+        "INV-MEM-004",
+        "INV-MEM-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-MEM-002",
+      "title": "Provenance-Pinned Write, Contradiction Quarantine & Bounded Retrieval",
+      "owner_subsystem": "S08",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Commits provenance-pinned EPISODIC and PROCEDURAL memory envelopes validated through S05 symbolic invariants, quarantines poisoned or contradicted entries under S03 state-machine governance, and executes bounded deterministic retrieval (<= 64 entries) excluding quarantined and crypto-erased entries.",
+      "operations": [
+        {
+          "name": "WriteMemoryEntry",
+          "description": "Validates provenance, S01 ProofReceipts, and S05 symbolic invariants, encrypts payload under a per-entry DEK, checks contradiction/poisoning signals, and writes MemoryEnvelopeRef into S02.",
+          "capability_required": "OC-CAP-MEM-WRITE",
+          "input_type": "WriteMemoryEntryRequest",
+          "output_type": "WriteMemoryEntryResult",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-WRITE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_QUOTA_EXCEEDED",
+              "description": "Total active + quarantined entries or bytes exhaust hard quota even after compacting active unpinned entries and crypto-erasing expired/poison-confirmed entries.",
+              "retryable": true
+            },
+            {
+              "code": "E_MEM_INVALID_TTL",
+              "description": "Requested ttl_expires_at_ns violates quota max_ttl_ns or eval_time_ns.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_MISSING_PROVENANCE",
+              "description": "Entry lacks source_tx_commit, causal_context_digest, or required ProofReceipts.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_SYMBOLIC_POLICY_VIOLATION",
+              "description": "S05::EvaluateSymbolicGate vetoed the proposed memory entry.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_POISONING_DETECTED",
+              "description": "Contradiction or anomaly detector routed entry to QUARANTINED status.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-WRITE, lattice_coord, eval_time_ns) verifies",
+            "S05::EvaluateSymbolicGate admits candidate memory assertion",
+            "0 < (ttl_expires_at_ns - eval_time_ns) <= quota.max_ttl_ns"
+          ],
+          "postconditions": [
+            "Stores MemoryEnvelopeRef in S02 with status ACTIVE or QUARANTINED (never raw unpinned plaintext)"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "QuarantineMemoryEntry",
+          "description": "Transitions a suspect or contradicted memory entry to QUARANTINED via S03 FSM, immediately excluding it from retrieval.",
+          "capability_required": "OC-CAP-MEM-QUARANTINE",
+          "input_type": "QuarantineMemoryRequest",
+          "output_type": "QuarantineDossier",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-QUARANTINE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_ENTRY_NOT_FOUND",
+              "description": "Target memory_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_ENTRY_CRYPTO_ERASED",
+              "description": "Target entry was already irreversibly crypto-erased.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-QUARANTINE, lattice_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Advances S03 quarantine state and excludes memory_id from RetrieveMemories"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AdjudicateQuarantine",
+          "description": "Resolves a quarantined memory entry via proof-carrying human signoff to either ACTIVE reinstatement or permanent CRYPTO_ERASED.",
+          "capability_required": "OC-CAP-MEM-ADJUDICATE",
+          "input_type": "AdjudicateQuarantineRequest",
+          "output_type": "MemoryEnvelopeRef",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-ADJUDICATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_ENTRY_NOT_FOUND",
+              "description": "Target memory_id does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_ENTRY_QUARANTINED",
+              "description": "Adjudication ProofReceipt failed S01::VerifyProofReceipt; entry remains quarantined.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-ADJUDICATE, lattice_scope, eval_time_ns) verifies",
+            "Attached ProofReceipt verifies via S01::VerifyProofReceipt"
+          ],
+          "postconditions": [
+            "Reinstates ACTIVE or triggers irreversible crypto-erasure on POISON_CONFIRMED"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "RetrieveMemories",
+          "description": "Executes bounded (max_results <= 64), lattice- and valid-window-scoped deterministic retrieval over ACTIVE memories using fixed-point causal-decay scoring.",
+          "capability_required": "OC-CAP-MEM-READ",
+          "input_type": "RetrieveMemoriesRequest",
+          "output_type": "MemoryRetrievalResult",
+          "errors": [
+            {
+              "code": "E_MEM_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-MEM-READ capability for target lattice_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_MEM_RETRIEVAL_BOUND_EXCEEDED",
+              "description": "Requested max_results exceeds hard upper bound of 64.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-MEM-READ, lattice_coord, eval_time_ns) verifies",
+            "1 <= max_results <= 64"
+          ],
+          "postconditions": [
+            "Zero QUARANTINED or CRYPTO_ERASED entries appear in entries",
+            "Returns canonical result_digest computed under S01 domain memory-trace"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "MemoryId": {
+          "kind": "primitive",
+          "description": "UUIDv7 or canonical URN identifier of an institutional memory envelope.",
+          "base_type": "string"
+        },
+        "QuarantineReason": {
+          "kind": "enum",
+          "description": "Classification of contradiction or poisoning anomaly triggering quarantine.",
+          "variants": [
+            "CONTRADICTING_ASSERTION",
+            "NEGATES_EDGE_ACTIVE",
+            "UNGROUNDED_CLAIM",
+            "STATISTICAL_POISON_ANOMALY",
+            "SYMBOLIC_DRIFT"
+          ]
+        },
+        "MemoryEnvelopeRef": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-MEM-MemoryEnvelopeRef@v1.0. Append-only S02 pointer referencing encrypted payload slab by key_slot_id.",
+          "extensible": true,
+          "fields": {
+            "memory_id": { "type": "MemoryId", "required": true },
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "status": { "type": "MemoryEntryStatus", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "ttl_expires_at_ns": { "type": "int64", "required": true },
+            "source_tx_commit": { "type": "S02::TxCommitHash", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "causal_context_digest": { "type": "S01::ContentDigest", "required": true },
+            "proof_receipt_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "ciphertext_digest": { "type": "S01::ContentDigest", "required": true },
+            "key_slot_id": { "type": "string", "required": true },
+            "byte_size": { "type": "uint64", "required": true },
+            "causal_utility_bps": { "type": "uint16", "required": true },
+            "pinned": { "type": "boolean", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "WriteMemoryEntryRequest": {
+          "kind": "struct",
+          "description": "Input payload for WriteMemoryEntry.",
+          "fields": {
+            "memory_id": { "type": "MemoryId", "required": true },
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "valid_window": { "type": "S02::ValidWindow", "required": true },
+            "ttl_expires_at_ns": { "type": "int64", "required": true },
+            "source_tx_commit": { "type": "S02::TxCommitHash", "required": true },
+            "author_principal": { "type": "S01::PrincipalId", "required": true },
+            "context_vector": { "type": "S05::ContextVector", "required": true },
+            "symbolic_invariants": { "type": "S05::SymbolicVetoInvariant[]", "required": true },
+            "proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "payload": { "type": "S02::CanonicalMap", "required": true },
+            "causal_utility_bps": { "type": "uint16", "required": true },
+            "pinned": { "type": "boolean", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "WriteMemoryEntryResult": {
+          "kind": "struct",
+          "description": "Outcome of WriteMemoryEntry including envelope status and any quarantine dossier.",
+          "fields": {
+            "envelope": { "type": "MemoryEnvelopeRef", "required": true },
+            "quarantined": { "type": "boolean", "required": true },
+            "quarantine_dossier": { "type": "QuarantineDossier | null", "required": true }
+          }
+        },
+        "QuarantineDossier": {
+          "kind": "struct",
+          "description": "Evidence package explaining why a memory entry was isolated from retrieval.",
+          "fields": {
+            "dossier_id": { "type": "string", "required": true },
+            "memory_id": { "type": "MemoryId", "required": true },
+            "reason": { "type": "QuarantineReason", "required": true },
+            "contradicting_assertion_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "fsm_transition_receipt": { "type": "S03::TransitionReceipt", "required": true },
+            "quarantined_at_ns": { "type": "int64", "required": true }
+          }
+        },
+        "QuarantineMemoryRequest": {
+          "kind": "struct",
+          "description": "Input payload for QuarantineMemoryEntry.",
+          "fields": {
+            "memory_id": { "type": "MemoryId", "required": true },
+            "reason": { "type": "QuarantineReason", "required": true },
+            "contradicting_assertion_digests": { "type": "S01::ContentDigest[]", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AdjudicateQuarantineRequest": {
+          "kind": "struct",
+          "description": "Input payload for AdjudicateQuarantine.",
+          "fields": {
+            "memory_id": { "type": "MemoryId", "required": true },
+            "reinstate_active": { "type": "boolean", "required": true },
+            "adjudication_proof": { "type": "S01::ProofReceipt", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RetrieveMemoriesRequest": {
+          "kind": "struct",
+          "description": "Input payload for bounded deterministic RetrieveMemories.",
+          "fields": {
+            "tenant_id": { "type": "string", "required": true },
+            "memory_class": { "type": "MemoryClass | null", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "valid_time_ns": { "type": "int64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "topic_filter": { "type": "string | null", "required": true },
+            "max_results": { "type": "uint16", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "RetrievedMemoryEntry": {
+          "kind": "struct",
+          "description": "Active, verified memory item with fixed-point retention score.",
+          "fields": {
+            "envelope": { "type": "MemoryEnvelopeRef", "required": true },
+            "payload": { "type": "S02::CanonicalMap", "required": true },
+            "score_micros": { "type": "uint64", "required": true }
+          }
+        },
+        "MemoryRetrievalResult": {
+          "kind": "struct",
+          "description": "Bounded retrieval result pinned to S01 domain memory-trace digest.",
+          "fields": {
+            "entries": { "type": "RetrievedMemoryEntry[]", "required": true },
+            "total_candidates_scanned": { "type": "uint32", "required": true },
+            "excluded_quarantined_count": { "type": "uint32", "required": true },
+            "result_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-MEM-ENTRY-WRITTEN",
+          "name": "MemoryEntryWritten",
+          "payload_type": "WriteMemoryEntryResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a provenance-pinned memory envelope is persisted in S02."
+        },
+        {
+          "event_id": "OC-EVT-MEM-QUARANTINED",
+          "name": "MemoryEntryQuarantined",
+          "payload_type": "QuarantineDossier",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a memory entry is isolated into QUARANTINED status."
+        },
+        {
+          "event_id": "OC-EVT-MEM-ADJUDICATED",
+          "name": "MemoryQuarantineAdjudicated",
+          "payload_type": "MemoryEnvelopeRef",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a quarantined entry is reinstated or permanently crypto-erased."
+        }
+      ],
+      "invariants": [
+        "INV-MEM-003",
+        "INV-MEM-004",
+        "INV-MEM-005",
+        "INV-MEM-006",
+        "INV-MEM-007",
+        "INV-MEM-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

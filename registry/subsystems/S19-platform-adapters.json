@@ -1,0 +1,116 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S19",
+  "code": "OC-PLATFORM-ADAPTERS",
+  "name": "Runtime & UI Micro-Adapters",
+  "description": "Layer-3 thin runtime and UI micro-adapters binding pre-compiled S06 dual-surface IR, S07 capability-governed transport envelopes, and S14 epoch-draining lifecycle leases onto Vercel Edge, Node worker hosts, React server/client trees, and Declarative Shadow DOM Web Components with zero core business logic.",
+  "layer": 3,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R4.1",
+    "R4.6",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "adapters/@objectcore/runtime-vercel-edge",
+    "adapters/@objectcore/runtime-node",
+    "adapters/@objectcore/ui-react",
+    "adapters/@objectcore/ui-web-components"
+  ],
+  "dependencies": [
+    "S01",
+    "S06",
+    "S07",
+    "S14"
+  ],
+  "exports": [
+    "OC-CTR-PLAT-001",
+    "OC-CTR-PLAT-002",
+    "OC-CTR-PLAT-003",
+    "OC-CTR-PLAT-004"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "PreservedExtensionBag"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-001",
+      "symbols": [
+        "HumanExperienceIR"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-002",
+      "symbols": [
+        "AgentSurfaceIR"
+      ]
+    },
+    {
+      "from_subsystem": "S06",
+      "contract_id": "OC-CTR-SURF-003",
+      "symbols": [
+        "CrossSurfaceParityProof"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-001",
+      "symbols": [
+        "NegotiateSession",
+        "SessionHandshakeRequest",
+        "SessionHandshakeResponse"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-002",
+      "symbols": [
+        "ExecuteQuery",
+        "SimulateBranchAction",
+        "ExecuteAct",
+        "DeterministicResponseEnvelope"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "RegisterExtension",
+        "ResolveActiveExtension"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-002",
+      "symbols": [
+        "BeginEpochHotSwap",
+        "AdvanceHotSwapPhase",
+        "HotSwapState"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-PLAT-001",
+    "INV-PLAT-002",
+    "INV-PLAT-003",
+    "INV-PLAT-004",
+    "INV-PLAT-005",
+    "INV-PLAT-006",
+    "INV-PLAT-007",
+    "INV-PLAT-008"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

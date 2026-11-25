@@ -1,0 +1,351 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C26",
+  "owner_subsystem": "S26",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-IMP-001",
+      "title": "TCB-Bounded Closed-Loop Self-Improvement Workflow",
+      "owner_subsystem": "S26",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Implements the closed-loop OBSERVE -> BRANCH -> PROVE & REPLAY -> BOUNDED PROMOTE self-improvement cycle strictly decoupled via S21::OutcomeTelemetryEvent and S08 memories, enforcing permanent Layer-0 TCB write-DENY via S01::AdmitSelfImprovement, immutable AutonomyBudget ceiling protection, and bounded promotion or HMC escalation.",
+      "operations": [
+        {
+          "name": "ObserveOutcomeTelemetry",
+          "description": "OBSERVE phase: ingests S21::OutcomeTelemetryEvent streams, retrieves bounded S08::RetrieveMemories, queries S02::QueryAt snapshots, and captures S05::AutonomyStateSnapshot with zero imports from S23, S24, or S25.",
+          "capability_required": "OC-CAP-IMP-OBSERVE",
+          "input_type": "ObserveTelemetryInput",
+          "output_type": "TelemetryObservationBatch",
+          "errors": [
+            {
+              "code": "E_IMP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-IMP-OBSERVE capability.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability verifies OC-CAP-IMP-OBSERVE over target lattice_scope",
+            "S08::RetrieveMemories enforces 1 <= max_results <= 64 and excludes QUARANTINED entries"
+          ],
+          "postconditions": [
+            "Produces canonical TelemetryObservationBatch pinned by observation_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ProposeImprovementBranch",
+          "description": "BRANCH phase: forks an isolated S02::ForkBranch, synthesizes candidate actions, and dry-runs edits via S07::SimulateBranchAction (compile_agent_surface: false) and S03::SimulateTransition with zero trunk mutation.",
+          "capability_required": "OC-CAP-IMP-BRANCH",
+          "input_type": "ProposeImprovementInput",
+          "output_type": "ImprovementBranchProposal",
+          "errors": [
+            {
+              "code": "E_IMP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-IMP-BRANCH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_TCB_WRITE_DENIED",
+              "description": "Candidate proposal touches Layer-0 S01 packages, ConstitutionalAxioms, or RootKeySet.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_BUDGET_SELF_MODIFICATION_FORBIDDEN",
+              "description": "Autonomous candidate attempted to elevate S21::AutonomyBudget or PrincipalRole ceilings.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "target_layer >= 1 and S01 absent from target_subsystems",
+            "Proposal does not modify S21::AutonomyBudget or S21::ConstitutionalPolicyContract"
+          ],
+          "postconditions": [
+            "Creates isolated SpeculativeBranch and deterministic dry-run SemanticDelta without mutating trunk"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ProveAndReplayCandidate",
+          "description": "PROVE & REPLAY phase: evaluates S05::EvaluateSymbolicGate, S05::ComputeCausalDecision, S05::RecoverAutonomyThrottle replay non-regression, assembles S04::AssembleProofBundle, and submits S01::SelfImprovementProposal to S01::AdmitSelfImprovement (permanent L0 write-DENY).",
+          "capability_required": "OC-CAP-IMP-PROVE",
+          "input_type": "ProveAndReplayInput",
+          "output_type": "SelfImprovementProofBundle",
+          "errors": [
+            {
+              "code": "E_IMP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-IMP-PROVE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_TCB_WRITE_DENIED",
+              "description": "S01::AdmitSelfImprovement rejected proposal with E_TCB_L0_WRITE_DENIED for touching L0.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_BUDGET_SELF_MODIFICATION_FORBIDDEN",
+              "description": "Proposal attempted to elevate AutonomyBudget or capability ceiling without HUMAN_ROOT quorum.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_SYMBOLIC_VETO",
+              "description": "S05::EvaluateSymbolicGate vetoed candidate improvement.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_REPLAY_REGRESSION",
+              "description": "Replay benchmark ECE/drift regressed beyond policy bounds.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_PROOF_BUNDLE_INVALID",
+              "description": "S04::VerifyProofBundle rejected compiled ProofBundle.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S05::EvaluateSymbolicGate admits candidate_actions",
+            "S01::AdmitSelfImprovement evaluates AXIOM-TCB-01..08 and rejects any L0 target without M-of-N HUMAN_ROOT quorum"
+          ],
+          "postconditions": [
+            "Returns SelfImprovementProofBundle with S04::ProofBundle and S01::AdmissionDecision"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ExecuteBoundedPromotion",
+          "description": "BOUNDED PROMOTE phase: checks S21::EvaluateAutonomyBudget and S05::EvaluateAutonomyPolicy; if ADMIT_AUTONOMOUS and S01::AdmissionReceipt is ADMITTED, commits via S07::ExecuteAct and S02::ResolveAndMerge and emits S21::OutcomeTelemetryEvent; if ESCALATE_HMC, issues S21::ApprovalRequest to S09.",
+          "capability_required": "OC-CAP-IMP-PROMOTE",
+          "input_type": "ExecutePromotionInput",
+          "output_type": "BoundedPromotionResult",
+          "errors": [
+            {
+              "code": "E_IMP_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-IMP-PROMOTE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_HMC_ESCALATION_REQUIRED",
+              "description": "Action exceeds AutonomyBudget or triggers mandatory_hmc_actions; ApprovalRequest sent to S09.",
+              "retryable": false
+            },
+            {
+              "code": "E_IMP_MERGE_CONFLICT_BLOCKED",
+              "description": "S02::ResolveAndMerge aborted due to unresolved ConflictBundle.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "proof_bundle.tcb_admission is S01::AdmissionReceipt (ADMITTED)",
+            "S21::EvaluateAutonomyBudget returns ADMIT_AUTONOMOUS or ESCALATE_HMC"
+          ],
+          "postconditions": [
+            "Promotes bounded improvement cleanly and emits S21::OutcomeTelemetryEvent, or halts in ESCALATED_TO_HMC pending human quorum"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ImprovementStage": {
+          "kind": "enum",
+          "description": "Stages of the OBSERVE -> BRANCH -> PROVE & REPLAY -> BOUNDED PROMOTE loop.",
+          "variants": [
+            "OBSERVE",
+            "BRANCH",
+            "PROVE_AND_REPLAY",
+            "BOUNDED_PROMOTE",
+            "ESCALATED_TO_HMC",
+            "REJECTED_BY_TCB"
+          ]
+        },
+        "ImprovementTargetDomain": {
+          "kind": "enum",
+          "description": "Non-L0 operational domains eligible for bounded autonomous self-improvement.",
+          "variants": [
+            "ENGINEERING_WORKFLOW",
+            "EXPERIENCE_POLICY",
+            "LIFTER_HEURISTIC",
+            "CAUSAL_MODEL"
+          ]
+        },
+        "ObserveTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for ObserveOutcomeTelemetry.",
+          "fields": {
+            "batch_id": { "type": "string", "required": true },
+            "target_domain": { "type": "ImprovementTargetDomain", "required": true },
+            "telemetry_events": { "type": "S21::OutcomeTelemetryEvent[]", "required": true },
+            "memory_query": { "type": "S08::RetrieveMemoriesRequest", "required": true },
+            "graph_query": { "type": "S02::QueryAtRequest", "required": true },
+            "autonomy_snapshot": { "type": "S05::AutonomyStateSnapshot", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "TelemetryObservationBatch": {
+          "kind": "struct",
+          "description": "Decoupled telemetry and bounded memory snapshot produced in OBSERVE.",
+          "fields": {
+            "batch_id": { "type": "string", "required": true },
+            "target_domain": { "type": "ImprovementTargetDomain", "required": true },
+            "telemetry_events": { "type": "S21::OutcomeTelemetryEvent[]", "required": true },
+            "retrieved_memories": { "type": "S08::RetrievedMemoryEntry[]", "required": true },
+            "autonomy_snapshot": { "type": "S05::AutonomyStateSnapshot", "required": true },
+            "observation_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ProposeImprovementInput": {
+          "kind": "struct",
+          "description": "Input payload for ProposeImprovementBranch.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "observation_batch": { "type": "TelemetryObservationBatch", "required": true },
+            "target_layer": { "type": "uint8", "required": true },
+            "target_subsystems": { "type": "string[]", "required": true },
+            "fork_request": { "type": "S02::ForkBranchRequest", "required": true },
+            "candidate_actions": { "type": "S05::CandidateAction[]", "required": true },
+            "simulate_request": { "type": "S07::SimulateBranchActionRequest", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "ImprovementBranchProposal": {
+          "kind": "struct",
+          "description": "Isolated speculative improvement branch and dry-run simulation output without direct S06 coupling.",
+          "fields": {
+            "proposal_id": { "type": "string", "required": true },
+            "batch_id": { "type": "string", "required": true },
+            "target_domain": { "type": "ImprovementTargetDomain", "required": true },
+            "speculative_branch": { "type": "S02::SpeculativeBranch", "required": true },
+            "candidate_actions": { "type": "S05::CandidateAction[]", "required": true },
+            "simulation_envelope": { "type": "S07::DeterministicResponseEnvelope", "required": true },
+            "semantic_delta": { "type": "S02::SemanticDelta", "required": true },
+            "predicted_conflicts": { "type": "S02::ConflictItem[]", "required": true },
+            "fsm_simulations": { "type": "S03::TransitionSimulationResult[]", "required": true },
+            "would_commit_cleanly": { "type": "boolean", "required": true },
+            "proposal_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "ProveAndReplayInput": {
+          "kind": "struct",
+          "description": "Input payload for ProveAndReplayCandidate.",
+          "fields": {
+            "bundle_id": { "type": "string", "required": true },
+            "branch_proposal": { "type": "ImprovementBranchProposal", "required": true },
+            "symbolic_gate_input": { "type": "S05::SymbolicGateInput", "required": true },
+            "causal_decision_input": { "type": "S05::ComputeCausalDecisionInput", "required": true },
+            "recover_input": { "type": "S05::RecoverAutonomyInput", "required": true },
+            "assemble_bundle_input": { "type": "S04::AssembleProofBundleInput", "required": true },
+            "tcb_admission_input": { "type": "S01::AdmitSelfImprovementInput", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SelfImprovementProofBundle": {
+          "kind": "struct",
+          "description": "Verified symbolic, causal, replay, S04 proof bundle, and S01 TCB admission bundle.",
+          "fields": {
+            "bundle_id": { "type": "string", "required": true },
+            "proposal_id": { "type": "string", "required": true },
+            "symbolic_gate_result": { "type": "S05::SymbolicGateResult", "required": true },
+            "causal_decision": { "type": "S05::RankedDecisionDirective", "required": true },
+            "replay_recovery_decision": { "type": "S05::AutonomyGovernanceDecision", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "tcb_proposal": { "type": "S01::SelfImprovementProposal", "required": true },
+            "tcb_admission": { "type": "S01::AdmissionDecision", "required": true }
+          }
+        },
+        "ExecutePromotionInput": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteBoundedPromotion.",
+          "fields": {
+            "cycle_id": { "type": "string", "required": true },
+            "proof_bundle": { "type": "SelfImprovementProofBundle", "required": true },
+            "budget_eval_input": { "type": "S21::BudgetEvaluationInput", "required": true },
+            "autonomy_eval_input": { "type": "S05::EvaluateAutonomyInput", "required": true },
+            "act_request": { "type": "S07::ActVerbRequest", "required": true },
+            "merge_request": { "type": "S02::ResolveAndMergeRequest", "required": true },
+            "telemetry_input": { "type": "S21::EmitOutcomeTelemetryInput", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "BoundedPromotionResult": {
+          "kind": "struct",
+          "description": "Final promotion or HMC escalation outcome of the closed-loop cycle.",
+          "fields": {
+            "cycle_id": { "type": "string", "required": true },
+            "stage": { "type": "ImprovementStage", "required": true },
+            "budget_verdict": { "type": "S21::BudgetEvaluationResult", "required": true },
+            "act_response": { "type": "S07::ActVerbResponse | null", "required": true },
+            "merge_result": { "type": "S02::MergeResult | null", "required": true },
+            "approval_request": { "type": "S21::ApprovalRequest | null", "required": true },
+            "emitted_telemetry": { "type": "S21::OutcomeTelemetryEvent", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-IMP-TELEMETRY-OBSERVED",
+          "name": "ImprovementTelemetryObserved",
+          "payload_type": "TelemetryObservationBatch",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when OBSERVE phase ingests S21::OutcomeTelemetryEvent and S08 memory snapshots."
+        },
+        {
+          "event_id": "OC-EVT-IMP-BRANCH-PROPOSED",
+          "name": "ImprovementBranchProposed",
+          "payload_type": "ImprovementBranchProposal",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when BRANCH phase forks an isolated SpeculativeBranch and completes dry-run simulation."
+        },
+        {
+          "event_id": "OC-EVT-IMP-PROOF-VERIFIED",
+          "name": "ImprovementProofVerified",
+          "payload_type": "SelfImprovementProofBundle",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when PROVE & REPLAY passes symbolic, causal, replay, S04, and S01 admission gates."
+        },
+        {
+          "event_id": "OC-EVT-IMP-TCB-BOUNDARY-VETOED",
+          "name": "ImprovementTcbBoundaryVetoed",
+          "payload_type": "S01::AdmissionRejection",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when S01::AdmitSelfImprovement vetoes an L0 or budget-ceiling violation."
+        },
+        {
+          "event_id": "OC-EVT-IMP-PROMOTED",
+          "name": "ImprovementBoundedPromoted",
+          "payload_type": "BoundedPromotionResult",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a verified non-L0 improvement promotes within AutonomyBudget."
+        },
+        {
+          "event_id": "OC-EVT-IMP-ESCALATED-HMC",
+          "name": "ImprovementEscalatedToHmc",
+          "payload_type": "S21::ApprovalRequest",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when promotion exceeds AutonomyBudget and routes ApprovalRequest to S09 Mission Control."
+        }
+      ],
+      "invariants": [
+        "INV-IMP-001",
+        "INV-IMP-002",
+        "INV-IMP-003",
+        "INV-IMP-004",
+        "INV-IMP-005",
+        "INV-IMP-006",
+        "INV-IMP-007",
+        "INV-IMP-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

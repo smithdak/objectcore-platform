@@ -1,0 +1,323 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C18",
+  "owner_subsystem": "S18",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-DXP-004",
+      "title": "Equal-Class Generic Protocol & Crawl-Assisted DXP Adapter Contract",
+      "owner_subsystem": "S18",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Zero-privilege Layer-3 adapter binding arbitrary legacy DXP/web systems via OpenAPI, GraphQL, REST, SQL introspection, sitemap crawling, and headless DOM segmentation to S11 DXPAdapterContract and S14 OC-REG-DXP-ADAPTER with explicit confidence scoring and bounded 5-fault degradation.",
+      "operations": [
+        {
+          "name": "GetAdapterRegistrationDescriptor",
+          "description": "Returns the attested DXPAdapterRegistrationDescriptor targeting S14 OC-REG-DXP-ADAPTER.",
+          "capability_required": "public-pure",
+          "input_type": "AdapterRegistrationInput",
+          "output_type": "S11::DXPAdapterRegistrationDescriptor",
+          "errors": [
+            {
+              "code": "E_DXP_CONFIG_INVALID",
+              "description": "Supplied conformance_report failed validation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "conformance_report.passed equals true and zero_vendor_leakage_passed equals true"
+          ],
+          "postconditions": [
+            "Returns descriptor with target_registry_family equal to OC-REG-DXP-ADAPTER"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "ExecuteProbe",
+          "description": "Executes S11::probe against OpenAPI/GraphQL/REST/SQL or sitemap/robots endpoints in read-only mode.",
+          "capability_required": "OC-CAP-SPI-PROBE",
+          "input_type": "GenericDXPAdapterConfig",
+          "output_type": "S11::AdapterCapabilityManifest",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-PROBE.",
+              "retryable": false
+            },
+            {
+              "code": "E_DXP_CONFIG_INVALID",
+              "description": "ConnectionSpec or discovery_mode configuration is invalid.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "API/session token refresh failed via auth_secret_ref.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Source endpoint throttled crawl or API discovery.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Returns AdapterCapabilityManifest declaring api_projection or crawl_assisted fidelity and supports_cdc == false when crawl-only"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteSnapshot",
+          "description": "Executes S11::snapshot extracting schemas, content entities, ARIA-landmark compositions, multi-persona crawl policies, sitemaps/routes, media, auth boundaries, and form/search descriptors into S10::IRBundle chunks.",
+          "capability_required": "OC-CAP-SPI-SNAPSHOT",
+          "input_type": "GenericDXPSnapshotRequest",
+          "output_type": "S11::SnapshotChunkResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SNAPSHOT.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_PARTIAL_EXPORT_CORRUPT",
+              "description": "Chunk payload or SQL cursor failed integrity validation.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Crawl or API rate budget exhausted.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Assigns calibrated confidence_score in SourceProvenance and quarantines opaque SPA/canvas widgets in OpaqueFragment"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteDelta",
+          "description": "Executes S11::delta using ETag, Last-Modified, sitemap lastmod, or SQL watermark polling.",
+          "capability_required": "OC-CAP-SPI-DELTA",
+          "input_type": "GenericDXPDeltaRequest",
+          "output_type": "S11::DeltaBatchResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-DELTA.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CDC_UNAVAILABLE",
+              "description": "Watermark polling could not reach source endpoint.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_CHECKPOINT_INVALID",
+              "description": "Supplied Checkpoint cursor is invalid.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Emits monotonic S10::IRDeltaEvent batch with cdc_mode_used equal to polling_watermark"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteBehavioralBaseline",
+          "description": "Executes S11::captureBehavioralBaseline across discovered sitemaps, personas, and non-mutating form/search probes.",
+          "capability_required": "OC-CAP-SPI-BASELINE",
+          "input_type": "GenericDXPBaselineRequest",
+          "output_type": "S10::IRBehavioralTraceBundle",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-BASELINE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_SOURCE_MUTATION_FORBIDDEN",
+              "description": "Synthetic form probe lacked non-mutating guard.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Baseline capture exceeded timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Returns canonical IRBehavioralTraceBundle with non_mutating_verified == true"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteSelfTestConformance",
+          "description": "Executes S11::selfTestConformance against offline protocol and DOM crawl mock fixtures.",
+          "capability_required": "OC-CAP-SPI-SELFTEST",
+          "input_type": "S11::SyntheticFixtureSpec",
+          "output_type": "S11::AdapterConformanceReport",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SELFTEST.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CONFORMANCE_FAILED",
+              "description": "Offline conformance suite failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "fixture executes locally with zero network I/O"
+          ],
+          "postconditions": [
+            "Returns AdapterConformanceReport with zero_vendor_leakage_passed == true"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RegisterWithExtensionRegistry",
+          "description": "Constructs and validates the adapter's S11::DXPAdapterRegistrationDescriptor, passing S11::AdapterConformanceReport, and S14::ExtensionManifest submission bundle targeting OC-REG-DXP-ADAPTER for the L4/delivery caller (which pairs the bundle with proof bundle and TCB verification anchors when invoking S14::RegisterExtension).",
+          "capability_required": "OC-CAP-EXT-REGISTER",
+          "input_type": "GenericDXPRegistrySubmission",
+          "output_type": "GenericDXPRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-EXT-REGISTER.",
+              "retryable": false
+            },
+            {
+              "code": "E_DXP_ENDPOINT_UNSUPPORTED",
+              "description": "Registration bundle failed validation or was rejected by S14 extension registry.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "conformance_report.passed equals true and zero_vendor_leakage_passed equals true",
+            "extension_manifest.family equals OC-REG-DXP-ADAPTER and extension_manifest.target_layer == 3"
+          ],
+          "postconditions": [
+            "Returns validated S14::ExtensionManifest submission bundle (ready_for_s14_admission == true) for L4/delivery invocation of S14::RegisterExtension"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "GenericDiscoveryMode": {
+          "kind": "enum",
+          "description": "Protocol-driven extraction mode for arbitrary web and API-backed platforms.",
+          "variants": ["OPENAPI_REST", "GRAPHQL_INTROSPECTION", "READONLY_SQL_EXPORT", "HEADLESS_DOM_CRAWL"]
+        },
+        "GenericDXPAdapterConfig": {
+          "kind": "struct",
+          "description": "Adapter-local configuration bound to S11::ConnectionSpec.",
+          "fields": {
+            "connection": { "type": "S11::ConnectionSpec", "required": true },
+            "discovery_mode": { "type": "GenericDiscoveryMode", "required": true },
+            "respect_robots_txt": { "type": "boolean", "required": true },
+            "max_crawl_depth": { "type": "uint16", "required": true },
+            "sitemap_urls": { "type": "string[]", "required": true }
+          }
+        },
+        "AdapterRegistrationInput": {
+          "kind": "struct",
+          "description": "Input payload for GetAdapterRegistrationDescriptor.",
+          "fields": {
+            "adapter_semver": { "type": "S10::SemVer", "required": true },
+            "conformance_report": { "type": "S11::AdapterConformanceReport", "required": true }
+          }
+        },
+        "GenericDXPSnapshotRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteSnapshot.",
+          "fields": {
+            "config": { "type": "GenericDXPAdapterConfig", "required": true },
+            "scope": { "type": "S11::ScopeFilter", "required": true },
+            "checkpoint": { "type": "S11::Checkpoint | null", "required": true }
+          }
+        },
+        "GenericDXPDeltaRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteDelta.",
+          "fields": {
+            "config": { "type": "GenericDXPAdapterConfig", "required": true },
+            "since": { "type": "S11::Checkpoint", "required": true },
+            "max_events": { "type": "uint32", "required": true }
+          }
+        },
+        "GenericDXPBaselineRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteBehavioralBaseline.",
+          "fields": {
+            "config": { "type": "GenericDXPAdapterConfig", "required": true },
+            "probes": { "type": "S11::RouteProbeSet", "required": true }
+          }
+        },
+        "GenericDXPRegistrySubmission": {
+          "kind": "struct",
+          "description": "Input payload for RegisterWithExtensionRegistry constructing and validating the S14::ExtensionManifest submission bundle.",
+          "fields": {
+            "descriptor": { "type": "S11::DXPAdapterRegistrationDescriptor", "required": true },
+            "conformance_report": { "type": "S11::AdapterConformanceReport", "required": true },
+            "extension_manifest": { "type": "S14::ExtensionManifest", "required": true }
+          }
+        },
+        "GenericDXPRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Validated S14 OC-REG-DXP-ADAPTER submission bundle ready for L4/delivery invocation of S14::RegisterExtension.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "registry_family": { "type": "S14::ExtensionFamily", "required": true, "default": "OC-REG-DXP-ADAPTER" },
+            "epoch_id": { "type": "uint64 | null", "required": true },
+            "descriptor_digest": { "type": "S10::IRDigest", "required": true },
+            "extension_manifest": { "type": "S14::ExtensionManifest", "required": true },
+            "conformance_report_digest": { "type": "S10::IRDigest", "required": true },
+            "ready_for_s14_admission": { "type": "boolean", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DXP-GENERIC-REGISTERED",
+          "name": "GenericDXPAdapterRegistered",
+          "payload_type": "S11::DXPAdapterRegistrationDescriptor",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when generic protocol/crawl equal-class adapter passes ConformanceHarness and registers in OC-REG-DXP-ADAPTER."
+        }
+      ],
+      "invariants": [
+        "INV-DXP-001",
+        "INV-DXP-002",
+        "INV-DXP-003"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

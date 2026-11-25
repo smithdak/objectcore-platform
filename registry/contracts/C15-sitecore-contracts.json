@@ -1,0 +1,322 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C15",
+  "owner_subsystem": "S15",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-DXP-001",
+      "title": "Equal-Class Sitecore DXP Adapter Contract",
+      "owner_subsystem": "S15",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Zero-privilege Layer-3 adapter binding Sitecore XM/XP/XM Cloud read-only extraction endpoints to S11 DXPAdapterContract and S14 OC-REG-DXP-ADAPTER with deterministic 8-domain S10 canonical IR mapping and bounded 5-fault degradation.",
+      "operations": [
+        {
+          "name": "GetAdapterRegistrationDescriptor",
+          "description": "Returns the attested DXPAdapterRegistrationDescriptor targeting S14 OC-REG-DXP-ADAPTER.",
+          "capability_required": "public-pure",
+          "input_type": "AdapterRegistrationInput",
+          "output_type": "S11::DXPAdapterRegistrationDescriptor",
+          "errors": [
+            {
+              "code": "E_DXP_CONFIG_INVALID",
+              "description": "Supplied conformance_report_digest failed validation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "conformance_report.passed equals true and zero_vendor_leakage_passed equals true"
+          ],
+          "postconditions": [
+            "Returns descriptor with target_registry_family equal to OC-REG-DXP-ADAPTER"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "ExecuteProbe",
+          "description": "Executes S11::probe against Sitecore Authoring GraphQL or Experience Edge endpoints in strict read-only mode.",
+          "capability_required": "OC-CAP-SPI-PROBE",
+          "input_type": "SitecoreAdapterConfig",
+          "output_type": "S11::AdapterCapabilityManifest",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-PROBE.",
+              "retryable": false
+            },
+            {
+              "code": "E_DXP_CONFIG_INVALID",
+              "description": "ConnectionSpec or topology_mode configuration is invalid.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "Identity token refresh failed against auth_secret_ref.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Source endpoint exhausted rate-limit retry budget.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Returns AdapterCapabilityManifest declaring full_ast fidelity and degradation modes"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteSnapshot",
+          "description": "Executes S11::snapshot extracting templates, items, shared/final PlaceholderSettings layouts, rulesets, workflows, sites, media, ACLs, and forms/search into S10::IRBundle chunks.",
+          "capability_required": "OC-CAP-SPI-SNAPSHOT",
+          "input_type": "SitecoreSnapshotRequest",
+          "output_type": "S11::SnapshotChunkResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SNAPSHOT.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_PARTIAL_EXPORT_CORRUPT",
+              "description": "Chunk payload failed checksum verification.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Endpoint throttled extraction after backoff budget exhausted.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Quarantines all template/item GUIDs in SourceProvenance and controller/pipeline code in OpaqueFragment"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteDelta",
+          "description": "Executes S11::delta via XM Cloud webhooks/EventQueue or __Updated revision watermark polling.",
+          "capability_required": "OC-CAP-SPI-DELTA",
+          "input_type": "SitecoreDeltaRequest",
+          "output_type": "S11::DeltaBatchResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-DELTA.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CDC_UNAVAILABLE",
+              "description": "Neither native webhooks/EventQueue nor watermark polling succeeded.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_CHECKPOINT_INVALID",
+              "description": "Supplied Checkpoint cursor is invalid.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Emits monotonic S10::IRDeltaEvent batch and updated Checkpoint"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteBehavioralBaseline",
+          "description": "Executes S11::captureBehavioralBaseline across Sitecore routes, personas, and non-mutating form/search probes.",
+          "capability_required": "OC-CAP-SPI-BASELINE",
+          "input_type": "SitecoreBaselineRequest",
+          "output_type": "S10::IRBehavioralTraceBundle",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-BASELINE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_SOURCE_MUTATION_FORBIDDEN",
+              "description": "Synthetic form probe lacked non-mutating guard.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Baseline capture exceeded timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "config.connection.read_only_enforced equals true"
+          ],
+          "postconditions": [
+            "Returns canonical IRBehavioralTraceBundle with non_mutating_verified == true"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteSelfTestConformance",
+          "description": "Executes S11::selfTestConformance against offline Sitecore mock fixtures.",
+          "capability_required": "OC-CAP-SPI-SELFTEST",
+          "input_type": "S11::SyntheticFixtureSpec",
+          "output_type": "S11::AdapterConformanceReport",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SELFTEST.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CONFORMANCE_FAILED",
+              "description": "Offline conformance suite failed.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "fixture executes locally with zero network I/O"
+          ],
+          "postconditions": [
+            "Returns AdapterConformanceReport with zero_vendor_leakage_passed == true"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "RegisterWithExtensionRegistry",
+          "description": "Constructs and validates the adapter's S11::DXPAdapterRegistrationDescriptor, passing S11::AdapterConformanceReport, and S14::ExtensionManifest submission bundle targeting OC-REG-DXP-ADAPTER for the L4/delivery caller (which pairs the bundle with proof bundle and TCB verification anchors when invoking S14::RegisterExtension).",
+          "capability_required": "OC-CAP-EXT-REGISTER",
+          "input_type": "SitecoreRegistrySubmission",
+          "output_type": "SitecoreRegistrationReceipt",
+          "errors": [
+            {
+              "code": "E_EXT_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-EXT-REGISTER.",
+              "retryable": false
+            },
+            {
+              "code": "E_DXP_ENDPOINT_UNSUPPORTED",
+              "description": "Registration bundle failed validation or was rejected by S14 extension registry.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "conformance_report.passed equals true and zero_vendor_leakage_passed equals true",
+            "extension_manifest.family equals OC-REG-DXP-ADAPTER and extension_manifest.target_layer == 3"
+          ],
+          "postconditions": [
+            "Returns validated S14::ExtensionManifest submission bundle (ready_for_s14_admission == true) for L4/delivery invocation of S14::RegisterExtension"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "SitecoreTopologyMode": {
+          "kind": "enum",
+          "description": "Supported read-only Sitecore extraction topology.",
+          "variants": ["XM_CLOUD_EDGE", "AUTHORING_GRAPHQL", "SERIALIZED_ITEM_EXPORT"]
+        },
+        "SitecoreAdapterConfig": {
+          "kind": "struct",
+          "description": "Adapter-local configuration bound to S11::ConnectionSpec.",
+          "fields": {
+            "connection": { "type": "S11::ConnectionSpec", "required": true },
+            "topology_mode": { "type": "SitecoreTopologyMode", "required": true },
+            "database_scope": { "type": "string", "required": true },
+            "include_final_layout_delta": { "type": "boolean", "required": true }
+          }
+        },
+        "AdapterRegistrationInput": {
+          "kind": "struct",
+          "description": "Input payload for GetAdapterRegistrationDescriptor.",
+          "fields": {
+            "adapter_semver": { "type": "S10::SemVer", "required": true },
+            "conformance_report": { "type": "S11::AdapterConformanceReport", "required": true }
+          }
+        },
+        "SitecoreSnapshotRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteSnapshot.",
+          "fields": {
+            "config": { "type": "SitecoreAdapterConfig", "required": true },
+            "scope": { "type": "S11::ScopeFilter", "required": true },
+            "checkpoint": { "type": "S11::Checkpoint | null", "required": true }
+          }
+        },
+        "SitecoreDeltaRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteDelta.",
+          "fields": {
+            "config": { "type": "SitecoreAdapterConfig", "required": true },
+            "since": { "type": "S11::Checkpoint", "required": true },
+            "max_events": { "type": "uint32", "required": true }
+          }
+        },
+        "SitecoreBaselineRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteBehavioralBaseline.",
+          "fields": {
+            "config": { "type": "SitecoreAdapterConfig", "required": true },
+            "probes": { "type": "S11::RouteProbeSet", "required": true }
+          }
+        },
+        "SitecoreRegistrySubmission": {
+          "kind": "struct",
+          "description": "Input payload for RegisterWithExtensionRegistry constructing and validating the S14::ExtensionManifest submission bundle.",
+          "fields": {
+            "descriptor": { "type": "S11::DXPAdapterRegistrationDescriptor", "required": true },
+            "conformance_report": { "type": "S11::AdapterConformanceReport", "required": true },
+            "extension_manifest": { "type": "S14::ExtensionManifest", "required": true }
+          }
+        },
+        "SitecoreRegistrationReceipt": {
+          "kind": "struct",
+          "description": "Validated S14 OC-REG-DXP-ADAPTER submission bundle ready for L4/delivery invocation of S14::RegisterExtension.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "registry_family": { "type": "S14::ExtensionFamily", "required": true, "default": "OC-REG-DXP-ADAPTER" },
+            "epoch_id": { "type": "uint64 | null", "required": true },
+            "descriptor_digest": { "type": "S10::IRDigest", "required": true },
+            "extension_manifest": { "type": "S14::ExtensionManifest", "required": true },
+            "conformance_report_digest": { "type": "S10::IRDigest", "required": true },
+            "ready_for_s14_admission": { "type": "boolean", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DXP-SITECORE-REGISTERED",
+          "name": "SitecoreAdapterRegistered",
+          "payload_type": "S11::DXPAdapterRegistrationDescriptor",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when Sitecore equal-class adapter passes ConformanceHarness and registers in OC-REG-DXP-ADAPTER."
+        }
+      ],
+      "invariants": [
+        "INV-DXP-001",
+        "INV-DXP-002",
+        "INV-DXP-003"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

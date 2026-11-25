@@ -1,0 +1,152 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S13",
+  "code": "OC-PARITY-PROVER",
+  "name": "Verifiable End-to-End Migration Parity Prover",
+  "description": "Layer-2 cryptographic verification prover producing TCB-signed MigrationParityCertificates across Cert_Routing, Cert_Semantic, and Cert_Behavior (human and deterministic agent surfaces) via S04 edge verification probes without upward L3 imports.",
+  "layer": 2,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2-F15",
+    "R4.1",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "packages/@objectcore/migration-parity"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S04",
+    "S10",
+    "S12"
+  ],
+  "exports": [
+    "OC-CTR-PARITY-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "CapabilityToken",
+        "ProofReceipt",
+        "ProofKind",
+        "LatticeScopeDescriptor",
+        "RootKeySet",
+        "RevocationFrontier",
+        "TrustedVerifierRegistry"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "CanonicalMap",
+        "QueryAt",
+        "TxCommitHash"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "ResolveEffectiveGraph",
+        "LatticeCoord"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "SpeculativeBranch"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "VerifiableArtifactIR"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-002",
+      "symbols": [
+        "ClaimNode",
+        "EvidenceHyperEdge"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "EdgeRenderEnvelope",
+        "EdgeAttestationProbe",
+        "ParityWitness",
+        "ProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRBundle",
+        "IRRouteTable",
+        "IRNodeId",
+        "IRDigest"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRBehavioralTraceBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S12",
+      "contract_id": "OC-CTR-LIFT-001",
+      "symbols": [
+        "LiftTraceMap",
+        "DedupLedger",
+        "QuarantinedEffect",
+        "ConflictTicket",
+        "verifyTraceCompleteness"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-PARITY-001",
+    "INV-PARITY-002",
+    "INV-PARITY-003",
+    "INV-PARITY-004",
+    "INV-PARITY-005",
+    "INV-PARITY-006",
+    "INV-PARITY-007"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L2-engine-ring"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-006",
+  "title": "S15 Sitecore Equal-Class DXP Adapter",
+  "description": "Implements zero-privilege DXPAdapterContract for Sitecore sources into canonical IR in adapters/@objectcore/dxp-sitecore.",
+  "wave": 4,
+  "owner_subsystem": "S15",
+  "owned_paths": [
+    "adapters/@objectcore/dxp-sitecore"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-003"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W2-004",
+    "OC-WS-W2-005",
+    "OC-WS-W3-003"
+  ],
+  "contracts_produced": [
+    "OC-CTR-DXP-001"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-DXP-001"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

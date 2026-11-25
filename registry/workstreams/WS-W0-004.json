@@ -1,0 +1,39 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W0-004",
+  "title": "Layer 1 Canonical IR & DXP Adapter SPI Contracts Freeze",
+  "description": "Freezes canonical ingestion IR and zero-privilege 5-method DXP adapter SPI contracts (OC-CTR-IR-001..002, OC-CTR-SPI-001..002) and fuzzer harness.",
+  "wave": 0,
+  "owner_subsystem": "S10",
+  "owned_paths": [
+    "contracts/@objectcore/ir-contracts"
+  ],
+  "depends_on": [
+    "OC-WS-W0-001"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-001"
+  ],
+  "contracts_produced": [
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002"
+  ],
+  "contracts_consumed": [],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-IR-CONTRACTS",
+    "harness_path": "contracts/@objectcore/ir-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-IR-001",
+      "OC-CTR-IR-002",
+      "OC-CTR-SPI-001",
+      "OC-CTR-SPI-002"
+    ],
+    "conformance_mode": "property-based-fuzzer"
+  },
+  "gate_id": "OC-GATE-000"
+}

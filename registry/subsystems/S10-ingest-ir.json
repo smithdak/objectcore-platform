@@ -1,0 +1,60 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S10",
+  "code": "OC-INGEST-IR",
+  "name": "Unified Canonical Ingestion IR & Evolution Codecs",
+  "description": "Layer-1 pure content-addressed algebraic intermediate representation spanning all 8 DXP migration domains, deterministic behavioral trace bundles, incremental IR delta events, and bidirectional major-version evolution codecs with zero vendor-specific types.",
+  "layer": 1,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2",
+    "R2-F01",
+    "R2-F02",
+    "R2-F03",
+    "R2-F04",
+    "R2-F05",
+    "R2-F06",
+    "R2-F07",
+    "R2-F08",
+    "R4.1",
+    "R4.7",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "packages/@objectcore/canonical-ir"
+  ],
+  "dependencies": [],
+  "exports": [
+    "OC-CTR-IR-001",
+    "OC-CTR-IR-002"
+  ],
+  "imports": [],
+  "invariants": [
+    "INV-IR-001",
+    "INV-IR-002",
+    "INV-IR-003",
+    "INV-IR-004",
+    "INV-IR-005",
+    "INV-IR-006",
+    "INV-IR-007",
+    "INV-IR-008",
+    "INV-IR-009",
+    "INV-IR-010"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-EXT-IR-CODEC",
+      "kind": "codec-hook",
+      "stability": "stable",
+      "capability_required": "OC-CAP-IR-CODEC-REGISTER",
+      "description": "Registers pure bidirectional schema evolution codecs transforming IRBundle payloads across major versions while preserving unknown fields."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L1-core-ring"
+  }
+}

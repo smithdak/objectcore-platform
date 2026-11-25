@@ -1,0 +1,686 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C07",
+  "owner_subsystem": "S07",
+  "spec_doc": "spec/07-native-agent-protocols.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-PROTO-001",
+      "title": "OCAP/MCP/A2A Capability Handshake & Transport Binding",
+      "owner_subsystem": "S07",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Capability-gated session negotiation, algebraic version x capability meet, monotonic A2A capability delegation, and S14-coordinated OC-REG-PROTOCOL-TRANSPORT wire binding across OCAP, MCP, and A2A protocols.",
+      "operations": [
+        {
+          "name": "NegotiateSession",
+          "description": "Verifies client signature, CapabilityToken chain, fresh RevocationFrontier, and algebraic version x capability meet to establish a snapshot-pinned protocol session.",
+          "capability_required": "OC-CAP-PROTO-SESSION-OPEN",
+          "input_type": "SessionHandshakeRequest",
+          "output_type": "SessionHandshakeResponse",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Client capability token chain failed S01::VerifyCapability for requested scopes.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "Supplied RevocationFrontier is missing, signature-invalid, or stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_PROTO_VERSION_INCOMPATIBLE",
+              "description": "Client major version or capability vector fails algebraic meet with active transport.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_TRANSPORT_NOT_FOUND",
+              "description": "Requested transport_id is not bound or active in S14 OC-REG-PROTOCOL-TRANSPORT.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SIGNATURE_INVALID",
+              "description": "Client handshake signature failed S01::VerifySignature.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifySignature(client_signature, client_principal) verifies",
+            "S01::VerifyCapability(cap_token_chain, OC-CAP-PROTO-SESSION-OPEN, requested_lattice_scope, eval_time_ns) verifies",
+            "S14::ResolveActiveExtension(OC-REG-PROTOCOL-TRANSPORT, transport_id) returns ACTIVE binding"
+          ],
+          "postconditions": [
+            "Pins session to immutable pinned_tx_snapshot and active transport epoch_id",
+            "Returns signed SessionHandshakeResponse with effective_cap_vec intersection"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "DelegateSessionCapability",
+          "description": "Performs monotonic A2A capability attenuation via S01::AttenuateCapability for sub-agent delegation within an active session, deterministically converting nanosecond bounds to utc_ms via floor(ns / 1_000_000) and binding token_id and revocation_epoch into pre-signed child.token_digest.",
+          "capability_required": "OC-CAP-PROTO-DELEGATE",
+          "input_type": "DelegateSessionCapabilityRequest",
+          "output_type": "S01::CapabilityToken",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Parent chain lacks OC-CAP-PROTO-DELEGATE or fails verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_DELEGATION_VIOLATION",
+              "description": "Child token attempts scope widening, depth expansion, or non-monotonic lease bounds.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_NOT_FOUND",
+              "description": "Referenced session_id does not exist or is closed.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_EXPIRED",
+              "description": "Session dual-clock lease has expired.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "Session exists and is within valid dual-clock window",
+            "child_not_before_ns >= 0, child_not_after_ns >= child_not_before_ns, and eval_time_ns >= 0; utc_ms conversions equal child_not_before_utc_ms = floor(child_not_before_ns / 1_000_000), child_not_after_utc_ms = floor(child_not_after_ns / 1_000_000), and now_utc_ms = floor(eval_time_ns / 1_000_000)",
+            "issuer_signature signs the pre-computed child.token_digest over S01::AttenuateCapabilityInput canonical body fields (including token_id, issuer = parent.subject, subject = delegate_principal, revocation_epoch, nonce, and converted utc_ms bounds)",
+            "Delegate bounds satisfy T_child <= T_parent across actions, BRLC lattice, resource, time, and depth"
+          ],
+          "postconditions": [
+            "Returns attenuated S01::CapabilityToken bound to delegate_principal with matching token_id, revocation_epoch, and child.token_digest"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "BindProtocolTransport",
+          "description": "Verifies an already-registered ACTIVE S14::ExtensionBindingRecord under OC-REG-PROTOCOL-TRANSPORT via S14::ResolveActiveExtension and binds its signed ProtocolTransportSpec into S07.",
+          "capability_required": "OC-CAP-PROTO-TRANSPORT-REGISTER",
+          "input_type": "BindProtocolTransportRequest",
+          "output_type": "TransportBindingReceipt",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Caller lacks OC-CAP-PROTO-TRANSPORT-REGISTER capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SIGNATURE_INVALID",
+              "description": "Transport spec author_signature failed S01::VerifySignature verification.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_TRANSPORT_NOT_FOUND",
+              "description": "Referenced extension_id/epoch_id is not registered or not ACTIVE in S14 OC-REG-PROTOCOL-TRANSPORT, or manifest_digest mismatches spec.manifest_digest.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_VERSION_INCOMPATIBLE",
+              "description": "Transport semver or codec_profile is incompatible with core protocol kernel.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "Supplied RevocationFrontier is missing, signature-invalid, or stale.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROTO-TRANSPORT-REGISTER, global_scope, eval_time_ns) and S01::VerifySignature(spec.author_signature) verify",
+            "spec.extension_point_id == OC-REG-PROTOCOL-TRANSPORT, registration_receipt.family == OC-REG-PROTOCOL-TRANSPORT, registration_receipt.extension_id == spec.transport_id, and registration_receipt.manifest_digest == spec.manifest_digest",
+            "S14::ResolveActiveExtension(ResolveExtensionInput { family: OC-REG-PROTOCOL-TRANSPORT, extension_id: spec.transport_id, requested_epoch: registration_receipt.epoch_id, now_tx, now_utc_ms: floor(eval_time_ns / 1_000_000), root_key_set, revocation_frontier, cap_token_chain }) returns ExtensionBindingRecord with status == ACTIVE and matching manifest_digest"
+          ],
+          "postconditions": [
+            "Binds transport adapter at registration_receipt.epoch_id without granting privileged semantic bypasses and emits OC-EVT-PROTO-TRANSPORT-BOUND"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "CloseSession",
+          "description": "Explicitly closes an active agent protocol session and records closure at tx.",
+          "capability_required": "OC-CAP-PROTO-SESSION-CLOSE",
+          "input_type": "CloseSessionRequest",
+          "output_type": "SessionCloseReceipt",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Caller lacks OC-CAP-PROTO-SESSION-CLOSE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_NOT_FOUND",
+              "description": "Target session_id does not exist.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROTO-SESSION-CLOSE, global_scope, eval_time_ns) verifies"
+          ],
+          "postconditions": [
+            "Marks session closed and rejects subsequent verb calls for session_id"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "ProtocolFamily": {
+          "kind": "enum",
+          "description": "Supported native agent wire protocol families mapped onto the unified protocol kernel.",
+          "variants": [
+            "OCAP",
+            "MCP",
+            "A2A"
+          ]
+        },
+        "SessionId": {
+          "kind": "primitive",
+          "description": "UUIDv7 identifier of a capability-negotiated agent protocol session.",
+          "base_type": "string"
+        },
+        "ProtocolSemver": {
+          "kind": "struct",
+          "description": "Structured semantic version triple used for algebraic compatibility meet.",
+          "fields": {
+            "major": { "type": "uint16", "required": true },
+            "minor": { "type": "uint16", "required": true },
+            "patch": { "type": "uint16", "required": true }
+          }
+        },
+        "ProtocolTransportSpec": {
+          "kind": "struct",
+          "description": "Signed transport binding descriptor registered under OC-REG-PROTOCOL-TRANSPORT.",
+          "fields": {
+            "transport_id": { "type": "string", "required": true },
+            "protocol_family": { "type": "ProtocolFamily", "required": true },
+            "semver": { "type": "ProtocolSemver", "required": true },
+            "supported_cap_vec": { "type": "string[]", "required": true },
+            "codec_profile": { "type": "string", "required": true },
+            "max_frame_bytes": { "type": "uint32", "required": true },
+            "extension_point_id": { "type": "string", "required": true },
+            "manifest_digest": { "type": "S01::ContentDigest", "required": true },
+            "author_signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "TransportBindingReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming active epoch binding of a protocol transport adapter.",
+          "fields": {
+            "transport_id": { "type": "string", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "extension_digest": { "type": "S01::ContentDigest", "required": true },
+            "bound_at_tx": { "type": "uint64", "required": true }
+          }
+        },
+        "BindProtocolTransportRequest": {
+          "kind": "struct",
+          "description": "Input payload for BindProtocolTransport.",
+          "fields": {
+            "spec": { "type": "ProtocolTransportSpec", "required": true },
+            "registration_receipt": { "type": "S14::ExtensionRegistrationReceipt", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "SessionHandshakeRequest": {
+          "kind": "struct",
+          "description": "Client capability and version negotiation request across OCAP, MCP, or A2A.",
+          "fields": {
+            "protocol_family": { "type": "ProtocolFamily", "required": true },
+            "transport_id": { "type": "string", "required": true },
+            "client_principal": { "type": "S01::PrincipalId", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "requested_lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "requested_resource_scope": { "type": "S01::ResourceScopeDescriptor", "required": true },
+            "client_version": { "type": "ProtocolSemver", "required": true },
+            "client_cap_vec": { "type": "string[]", "required": true },
+            "nonce": { "type": "string", "required": true },
+            "eval_time_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "client_signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "SessionHandshakeResponse": {
+          "kind": "struct",
+          "description": "Server-signed session establishment response pinning snapshot, epoch, and effective capabilities.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "protocol_family": { "type": "ProtocolFamily", "required": true },
+            "transport_id": { "type": "string", "required": true },
+            "negotiated_version": { "type": "ProtocolSemver", "required": true },
+            "effective_cap_vec": { "type": "string[]", "required": true },
+            "session_cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "effective_lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "max_autonomy_tier": { "type": "S01::AutonomyTier", "required": true },
+            "pinned_tx_snapshot": { "type": "S02::TxCommitHash", "required": true },
+            "epoch_id": { "type": "uint64", "required": true },
+            "expires_at_tx": { "type": "uint64", "required": true },
+            "expires_at_ns": { "type": "int64", "required": true },
+            "server_proof_digest": { "type": "S01::ContentDigest", "required": true },
+            "server_signature": { "type": "S01::SignatureEnvelope", "required": true }
+          }
+        },
+        "DelegateSessionCapabilityRequest": {
+          "kind": "struct",
+          "description": "Input payload for DelegateSessionCapability performing monotonic A2A attenuation with pre-signed child.token_digest binding.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "token_id": { "type": "string", "required": true },
+            "parent_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "delegate_principal": { "type": "S01::PrincipalId", "required": true },
+            "attenuated_actions": { "type": "string[]", "required": true },
+            "attenuated_lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "attenuated_resource_scope": { "type": "S01::ResourceScopeDescriptor", "required": true },
+            "child_not_before_tx": { "type": "uint64", "required": true },
+            "child_not_after_tx": { "type": "uint64", "required": true },
+            "child_not_before_ns": { "type": "int64", "required": true },
+            "child_not_after_ns": { "type": "int64", "required": true },
+            "child_max_delegation_depth": { "type": "uint8", "required": true },
+            "revocation_epoch": { "type": "uint64", "required": true },
+            "nonce": { "type": "string", "required": true },
+            "issuer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "eval_time_tx": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "CloseSessionRequest": {
+          "kind": "struct",
+          "description": "Input payload for CloseSession.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "reason": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SessionCloseReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming session termination.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "closed_at_tx": { "type": "uint64", "required": true },
+            "closed_at_ns": { "type": "int64", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PROTO-SESSION-OPENED",
+          "name": "ProtocolSessionOpened",
+          "payload_type": "SessionHandshakeResponse",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an agent protocol session completes capability negotiation."
+        },
+        {
+          "event_id": "OC-EVT-PROTO-SESSION-CLOSED",
+          "name": "ProtocolSessionClosed",
+          "payload_type": "SessionCloseReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a protocol session closes."
+        },
+        {
+          "event_id": "OC-EVT-PROTO-TRANSPORT-BOUND",
+          "name": "ProtocolTransportBound",
+          "payload_type": "TransportBindingReceipt",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a wire transport binds under OC-REG-PROTOCOL-TRANSPORT."
+        }
+      ],
+      "invariants": [
+        "INV-PROTO-001",
+        "INV-PROTO-002",
+        "INV-PROTO-006",
+        "INV-PROTO-008"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-PROTO-002",
+      "title": "Proof-Carrying Query, SimulateBranchAction & Act Verbs",
+      "owner_subsystem": "S07",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Canonical deterministic protocol verbs serving S06::AgentSurfaceIR and CrossSurfaceParityProof (Query), executing side-effect-free speculative branch & FSM dry-run simulations (SimulateBranchAction), and committing proof-carrying state transitions and merges (Act).",
+      "operations": [
+        {
+          "name": "ExecuteQuery",
+          "description": "Executes a read-only deterministic query returning DeterministicResponseEnvelope with S06::AgentSurfaceIR and optional CrossSurfaceParityProof.",
+          "capability_required": "OC-CAP-PROTO-QUERY",
+          "input_type": "QueryVerbRequest",
+          "output_type": "QueryVerbResponse",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Caller lacks OC-CAP-PROTO-QUERY for requested lattice_coord.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_NOT_FOUND",
+              "description": "Session does not exist or was closed.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_EXPIRED",
+              "description": "Session lease expired.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_PROTO_SURFACE_PARITY_FAILED",
+              "description": "Requested surface failed CrossSurfaceParityProof validation.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROTO-QUERY, lattice_coord, eval_time_ns) verifies",
+            "Session is open and valid at eval_time_ns"
+          ],
+          "postconditions": [
+            "Returns DeterministicResponseEnvelope pinned to exact TxSnapshotHash and ValidTimeWindow"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "SimulateBranchAction",
+          "description": "Forks or targets an isolated SpeculativeBranch, applies candidate hypergraph edits and S03::SimulateTransition dry-runs with zero trunk mutation, optionally compiles simulated S06::AgentSurfaceIR via S06::CompileAgentSurface, and returns predicted conflicts, simulated surfaces, and would_commit_cleanly.",
+          "capability_required": "OC-CAP-PROTO-SIMULATE",
+          "input_type": "SimulateBranchActionRequest",
+          "output_type": "SimulateBranchActionResponse",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Caller lacks OC-CAP-PROTO-SIMULATE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_NOT_FOUND",
+              "description": "Session does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_EXPIRED",
+              "description": "Session lease expired.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROTO-SIMULATE, lattice_coord, eval_time_ns) verifies",
+            "Proposed edits lie strictly within session effective_lattice_scope"
+          ],
+          "postconditions": [
+            "Trunk branch remains byte-for-byte unchanged",
+            "Returns SemanticDelta, predicted_conflicts, S03::TransitionSimulationResult[], simulated_surfaces (via S06::CompileAgentSurface when compile_agent_surface == true), and would_commit_cleanly"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "ExecuteAct",
+          "description": "Atomically verifies expected_tx_snapshot_hash, S01 ProofReceipts, S03 RequestTransition guards, and S02 ResolveAndMerge conflict-freedom before committing state changes.",
+          "capability_required": "OC-CAP-PROTO-ACT",
+          "input_type": "ActVerbRequest",
+          "output_type": "ActVerbResponse",
+          "errors": [
+            {
+              "code": "E_PROTO_CAPABILITY_DENIED",
+              "description": "Caller lacks OC-CAP-PROTO-ACT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_NOT_FOUND",
+              "description": "Session does not exist.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_SESSION_EXPIRED",
+              "description": "Session lease expired.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_REVOCATION_STALE",
+              "description": "RevocationFrontier is stale.",
+              "retryable": true
+            },
+            {
+              "code": "E_PROTO_SNAPSHOT_MISMATCH",
+              "description": "Target branch head TxCommitHash differs from expected_tx_snapshot_hash.",
+              "retryable": true
+            },
+            {
+              "code": "E_PROTO_PROOF_VERIFICATION_FAILED",
+              "description": "Attached S01::ProofReceipt failed S01::VerifyProofReceipt.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_MERGE_CONFLICT_BLOCKED",
+              "description": "S02::ResolveAndMerge aborted due to unresolved ConflictBundle.",
+              "retryable": false
+            },
+            {
+              "code": "E_PROTO_FSM_TRANSITION_REJECTED",
+              "description": "S03::RequestTransition rejected transition guard or sequence number.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S01::VerifyCapability(cap_token, OC-CAP-PROTO-ACT, session.effective_lattice_scope, eval_time_ns) verifies",
+            "Target branch head matches expected_tx_snapshot_hash",
+            "All attached ProofReceipts verify via S01::VerifyProofReceipt"
+          ],
+          "postconditions": [
+            "Commits S03::TransitionReceipt[] and S02::ResolveAndMerge atomically or aborts with zero partial side effects"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "TxSnapshotHash": {
+          "kind": "alias",
+          "description": "Canonical transaction snapshot digest alias pinned in every protocol envelope.",
+          "base_type": "S02::TxCommitHash"
+        },
+        "ValidTimeWindow": {
+          "kind": "alias",
+          "description": "Bi-temporal valid-time window alias pinned in every protocol envelope.",
+          "base_type": "S02::ValidWindow"
+        },
+        "ProtocolVerb": {
+          "kind": "enum",
+          "description": "Three canonical proof-carrying protocol verbs across OCAP, MCP, and A2A.",
+          "variants": [
+            "QUERY",
+            "SIMULATE_BRANCH_ACTION",
+            "ACT"
+          ]
+        },
+        "DeterministicResponseEnvelope": {
+          "kind": "struct",
+          "description": "Canonical schema URN OC-SCHEMA-PROTO-DeterministicResponseEnvelope@v1.0. Signed response wrapper pinning snapshot hash, valid window, proofs, and unknown extensions.",
+          "extensible": true,
+          "fields": {
+            "envelope_id": { "type": "string", "required": true },
+            "session_id": { "type": "SessionId", "required": true },
+            "verb": { "type": "ProtocolVerb", "required": true },
+            "tx_snapshot_hash": { "type": "TxSnapshotHash", "required": true },
+            "valid_time_window": { "type": "ValidTimeWindow", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "payload_digest": { "type": "S01::ContentDigest", "required": true },
+            "payload": { "type": "S02::CanonicalMap", "required": true },
+            "proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "parity_proof_digest": { "type": "S01::ContentDigest | null", "required": true },
+            "response_digest": { "type": "S01::ContentDigest", "required": true },
+            "responder_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "_preservedExtensions": { "type": "S02::CanonicalMap", "required": false, "default": {} }
+          }
+        },
+        "QueryVerbRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteQuery.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "branch_id": { "type": "S02::BranchId", "required": true },
+            "tx_time": { "type": "uint64 | LATEST", "required": true },
+            "valid_time_ns": { "type": "int64", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "entity_ids": { "type": "string[]", "required": true },
+            "surface_route": { "type": "string | null", "required": true },
+            "include_parity_proof": { "type": "boolean", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true }
+          }
+        },
+        "QueryVerbResponse": {
+          "kind": "struct",
+          "description": "Output payload returned by ExecuteQuery containing S06::AgentSurfaceIR and CrossSurfaceParityProof.",
+          "fields": {
+            "envelope": { "type": "DeterministicResponseEnvelope", "required": true },
+            "agent_surfaces": { "type": "S06::AgentSurfaceIR[]", "required": true },
+            "parity_proofs": { "type": "S06::CrossSurfaceParityProof[]", "required": true }
+          }
+        },
+        "SimulateBranchActionRequest": {
+          "kind": "struct",
+          "description": "Input payload for dry-run SimulateBranchAction.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "base_branch_id": { "type": "S02::BranchId", "required": true },
+            "target_branch_id": { "type": "S02::BranchId | null", "required": true },
+            "valid_window_scope": { "type": "ValidTimeWindow", "required": true },
+            "lattice_coord": { "type": "S02::LatticeCoord", "required": true },
+            "proposed_nodes": { "type": "S02::HyperNodeInput[]", "required": true },
+            "proposed_edges": { "type": "S02::HyperEdgeInput[]", "required": true },
+            "fsm_transitions": { "type": "S03::RequestTransitionInput[]", "required": true },
+            "compile_agent_surface": { "type": "boolean", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true }
+          }
+        },
+        "SimulateBranchActionResponse": {
+          "kind": "struct",
+          "description": "Dry-run output from SimulateBranchAction with zero trunk mutation.",
+          "fields": {
+            "envelope": { "type": "DeterministicResponseEnvelope", "required": true },
+            "speculative_branch_id": { "type": "S02::BranchId", "required": true },
+            "semantic_delta": { "type": "S02::SemanticDelta", "required": true },
+            "predicted_conflicts": { "type": "S02::ConflictItem[]", "required": true },
+            "fsm_simulations": { "type": "S03::TransitionSimulationResult[]", "required": true },
+            "simulated_surfaces": { "type": "S06::AgentSurfaceIR[]", "required": true },
+            "would_commit_cleanly": { "type": "boolean", "required": true }
+          }
+        },
+        "ActVerbRequest": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteAct committing proof-gated transitions and merges.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "expected_tx_snapshot_hash": { "type": "TxSnapshotHash", "required": true },
+            "target_branch_id": { "type": "S02::BranchId", "required": true },
+            "source_branch_id": { "type": "S02::BranchId | null", "required": true },
+            "fsm_transitions": { "type": "S03::RequestTransitionInput[]", "required": true },
+            "proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "quorum_attestations": { "type": "S01::QuorumAttestation[]", "required": true },
+            "request_nonce": { "type": "string", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true }
+          }
+        },
+        "ActVerbResponse": {
+          "kind": "struct",
+          "description": "Committed ledger output from ExecuteAct.",
+          "fields": {
+            "envelope": { "type": "DeterministicResponseEnvelope", "required": true },
+            "committed_tx_hash": { "type": "TxSnapshotHash", "required": true },
+            "transition_receipts": { "type": "S03::TransitionReceipt[]", "required": true },
+            "merge_committed": { "type": "boolean", "required": true }
+          }
+        },
+        "ProtocolRejectionPayload": {
+          "kind": "struct",
+          "description": "Audit payload emitted when ExecuteAct fails closed on proof, snapshot, FSM, or merge conflict gates.",
+          "fields": {
+            "session_id": { "type": "SessionId", "required": true },
+            "error_code": { "type": "string", "required": true },
+            "expected_tx_snapshot_hash": { "type": "TxSnapshotHash", "required": true },
+            "conflict_bundle": { "type": "S02::ConflictBundle | null", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-PROTO-SIMULATE-EXECUTED",
+          "name": "ProtocolSimulationExecuted",
+          "payload_type": "SimulateBranchActionResponse",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when SimulateBranchAction completes a speculative dry-run."
+        },
+        {
+          "event_id": "OC-EVT-PROTO-ACT-COMMITTED",
+          "name": "ProtocolActCommitted",
+          "payload_type": "ActVerbResponse",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ExecuteAct commits proof-verified transitions and branch merges."
+        },
+        {
+          "event_id": "OC-EVT-PROTO-ACT-REJECTED",
+          "name": "ProtocolActRejected",
+          "payload_type": "ProtocolRejectionPayload",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when ExecuteAct rejects due to snapshot mismatch, missing proof, FSM failure, or merge conflict."
+        }
+      ],
+      "invariants": [
+        "INV-PROTO-001",
+        "INV-PROTO-002",
+        "INV-PROTO-003",
+        "INV-PROTO-004",
+        "INV-PROTO-005",
+        "INV-PROTO-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "contract-freeze-gate"
+      }
+    }
+  ]
+}

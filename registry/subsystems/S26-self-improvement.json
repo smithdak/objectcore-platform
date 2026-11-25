@@ -1,0 +1,357 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S26",
+  "code": "OC-SELF-IMPROVEMENT",
+  "name": "TCB-Bounded Closed-Loop Self-Improvement Engine",
+  "description": "Layer-4 closed-loop self-improvement engine implementing OBSERVE -> BRANCH -> PROVE & REPLAY -> BOUNDED PROMOTE strictly decoupled from L4 teams via S21::OutcomeTelemetryEvent and S08 memory, enforcing permanent L0 TCB write-DENY via S01::AdmitSelfImprovement, immutable AutonomyBudget ceiling protection, replay non-regression, and bounded promotion or HMC escalation.",
+  "layer": 4,
+  "milestone": "M4",
+  "requirement_refs": [
+    "R3.5",
+    "R3-F08",
+    "R1.5",
+    "R4.1"
+  ],
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "owned_target_packages": [
+    "apps/@objectcore/self-improvement"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S07",
+    "S08",
+    "S21"
+  ],
+  "exports": [
+    "OC-CTR-IMP-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "CapabilityVerificationResult",
+        "ProofVerificationResult",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AxiomId",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "AxiomVerdict",
+        "AxiomEvalContext",
+        "AxiomEvaluationBundle",
+        "SelfImprovementProposal",
+        "AdmissionContext",
+        "AdmissionReceipt",
+        "AdmissionRejection",
+        "AdmissionDecision",
+        "QuorumVerificationResult",
+        "AdmitSelfImprovementInput",
+        "VerifyQuorumAttestation",
+        "EvaluateConstitutionalAxioms",
+        "AdmitSelfImprovement"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "HyperNodeInput",
+        "HyperEdgeInput",
+        "GraphQueryPattern",
+        "QueryAtRequest",
+        "QueryResult",
+        "QueryAt",
+        "AppendAssertion"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraphRequest",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId",
+        "BranchStatus",
+        "SpeculativeBranch",
+        "SupersessionPair",
+        "AttributeOverrideDiff",
+        "LatticeShiftDiff",
+        "TemporalOverlapDiff",
+        "SemanticDelta",
+        "ConflictKind",
+        "ConflictItem",
+        "ConflictBundle",
+        "ResolutionAttestation",
+        "MergeResult",
+        "ForkBranchRequest",
+        "DiffBranchRequest",
+        "ResolveAndMergeRequest",
+        "AbandonBranchRequest",
+        "ForkBranch",
+        "DiffBranch",
+        "ResolveAndMerge",
+        "AbandonBranch"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "MachineId",
+        "StateId",
+        "StateKind",
+        "ActionDef",
+        "FSMEventSpec",
+        "StateDef",
+        "TransitionDef",
+        "ProofRequirement",
+        "ProofPredicatePair",
+        "ProofCarryingGuard",
+        "StatechartSpec",
+        "ModelViolationWitness",
+        "ModelCheckReport",
+        "VerifyStatechartModel"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstanceId",
+        "GuardAST",
+        "RequestTransitionInput",
+        "TransitionReceipt",
+        "TransitionSimulationResult",
+        "FSMInstanceState",
+        "SimulateTransition",
+        "RequestTransition",
+        "GetInstanceState"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "ConformanceLevel",
+        "DesignTokenBinding",
+        "ComputedStyleNode",
+        "FocusGraphEdge",
+        "SemanticLandmarkNode",
+        "ViewportConstraint",
+        "VerifiableArtifactIR",
+        "CounterexampleWitness",
+        "DesignA11yCheckReport",
+        "CompileDesignA11yInput",
+        "DesignA11yProofResult",
+        "CompileDesignA11yProof",
+        "ValidateDesignA11yPure"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-002",
+      "symbols": [
+        "ClaimClosurePolicy",
+        "VerifyClaimClosureInput",
+        "ClaimClosureReport",
+        "ClaimClosureProofResult",
+        "VerifyClaimClosure"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "EdgeRenderEnvelope",
+        "EdgeAttestationProbe",
+        "ParityWitness",
+        "ProofBundle",
+        "AssembleProofBundleInput",
+        "VerifyProofBundleInput",
+        "ProofBundleVerificationResult",
+        "AssembleProofBundle",
+        "VerifyProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-001",
+      "symbols": [
+        "SymbolicLogicDialect",
+        "SymbolicVetoInvariant",
+        "CandidateAction",
+        "SymbolicGateInput",
+        "SymbolicActionVerdict",
+        "SymbolicGateResult",
+        "EvaluateSymbolicGate"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-002",
+      "symbols": [
+        "CausalVariableRole",
+        "CausalVariable",
+        "StructuralCausalModel",
+        "ContextVector",
+        "RankedActionScore",
+        "RankedDecisionDirective",
+        "ComputeCausalDecisionInput",
+        "ComputeCausalDecision",
+        "ValidateCausalModel"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-003",
+      "symbols": [
+        "AutonomyPolicyEnvelope",
+        "AutonomyStateSnapshot",
+        "EvaluateAutonomyInput",
+        "RecoverAutonomyInput",
+        "AutonomyGovernanceDecision",
+        "EvaluateAutonomyPolicy",
+        "RecoverAutonomyThrottle"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-001",
+      "symbols": [
+        "ProtocolFamily",
+        "SessionId",
+        "ProtocolSemver",
+        "SessionHandshakeRequest",
+        "SessionHandshakeResponse",
+        "NegotiateSession"
+      ]
+    },
+    {
+      "from_subsystem": "S07",
+      "contract_id": "OC-CTR-PROTO-002",
+      "symbols": [
+        "TxSnapshotHash",
+        "ValidTimeWindow",
+        "ProtocolVerb",
+        "DeterministicResponseEnvelope",
+        "SimulateBranchActionRequest",
+        "ActVerbRequest",
+        "ActVerbResponse",
+        "SimulateBranchAction",
+        "ExecuteAct"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-001",
+      "symbols": [
+        "MemoryClass",
+        "MemoryEntryStatus"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-002",
+      "symbols": [
+        "MemoryId",
+        "MemoryEnvelopeRef",
+        "RetrieveMemoriesRequest",
+        "RetrievedMemoryEntry",
+        "MemoryRetrievalResult",
+        "RetrieveMemories"
+      ]
+    },
+    {
+      "from_subsystem": "S21",
+      "contract_id": "OC-CTR-GOV-001",
+      "symbols": [
+        "TeamId",
+        "ActionClass",
+        "TelemetryOutcomeKind",
+        "ConstitutionalPolicyContract",
+        "AutonomyBudget",
+        "ApprovalRequest",
+        "BudgetEvaluationInput",
+        "BudgetEvaluationResult",
+        "OutcomeTelemetryEvent",
+        "EmitOutcomeTelemetryInput",
+        "EvaluateAutonomyBudget",
+        "CreateApprovalRequest",
+        "EmitOutcomeTelemetry"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-IMP-001",
+    "INV-IMP-002",
+    "INV-IMP-003",
+    "INV-IMP-004",
+    "INV-IMP-005",
+    "INV-IMP-006",
+    "INV-IMP-007",
+    "INV-IMP-008"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "blue-green-edge",
+    "compatibility_policy": "bounded-canary-promote",
+    "tcb_ring": "L4-company-ring"
+  }
+}

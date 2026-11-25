@@ -1,0 +1,192 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S06",
+  "code": "OC-DUAL-SURFACE",
+  "name": "Single-Source Dual-Surface Compiler",
+  "description": "Layer-3 pure dual-surface compiler transforming one authoritative (ResolvedProjection, RankedDecisionDirective) into framework-agnostic HumanExperienceIR and bit-deterministic canonical AgentSurfaceIR, proving semantic/claim/affordance parity via S04 proof compilation and CrossSurfaceParityProof, and exposing the OC-REG-SURFACE-COMPILER port.",
+  "layer": 3,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.3",
+    "R4.1",
+    "R4.6"
+  ],
+  "spec_doc": "spec/06-dual-surface-compiler.md",
+  "owned_target_packages": [
+    "packages/@objectcore/dual-compiler"
+  ],
+  "dependencies": [
+    "S01",
+    "S02",
+    "S04",
+    "S05",
+    "S14"
+  ],
+  "exports": [
+    "OC-CTR-SURF-001",
+    "OC-CTR-SURF-002",
+    "OC-CTR-SURF-003",
+    "OC-REG-SURFACE-COMPILER"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "TrustedVerifierRegistry",
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "AutonomyTier"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "QueryAt"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraph"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-003",
+      "symbols": [
+        "BranchId"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-001",
+      "symbols": [
+        "ConformanceLevel",
+        "DesignTokenBinding",
+        "ComputedStyleNode",
+        "FocusGraphEdge",
+        "SemanticLandmarkNode",
+        "ViewportConstraint",
+        "VerifiableArtifactIR",
+        "CounterexampleWitness",
+        "DesignA11yCheckReport",
+        "CompileDesignA11yInput",
+        "DesignA11yProofResult",
+        "CompileDesignA11yProof"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-002",
+      "symbols": [
+        "ClaimClosurePolicy",
+        "VerifyClaimClosureInput",
+        "ClaimClosureReport",
+        "ClaimClosureProofResult",
+        "VerifyClaimClosure"
+      ]
+    },
+    {
+      "from_subsystem": "S04",
+      "contract_id": "OC-CTR-PROOF-003",
+      "symbols": [
+        "ParityWitness",
+        "ProofBundle",
+        "AssembleProofBundleInput",
+        "AssembleProofBundle"
+      ]
+    },
+    {
+      "from_subsystem": "S05",
+      "contract_id": "OC-CTR-DECIDE-002",
+      "symbols": [
+        "RankedActionScore",
+        "RankedDecisionDirective"
+      ]
+    },
+    {
+      "from_subsystem": "S14",
+      "contract_id": "OC-CTR-EXT-001",
+      "symbols": [
+        "ExtensionFamily",
+        "TcbRingTag",
+        "ExtensionStatus",
+        "CodecDescriptor",
+        "ExtensionManifest",
+        "ResolveExtensionInput",
+        "ExtensionBindingRecord",
+        "ResolveActiveExtension"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-SURF-001",
+    "INV-SURF-002",
+    "INV-SURF-003",
+    "INV-SURF-004",
+    "INV-SURF-005",
+    "INV-SURF-006",
+    "INV-SURF-007",
+    "INV-SURF-008"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-REG-SURFACE-COMPILER",
+      "kind": "plugin-port",
+      "stability": "stable",
+      "capability_required": "OC-CAP-SURF-COMPILER-REGISTER",
+      "description": "Registers pure surface emitter plugins translating ResolvedProjection and RankedDecisionDirective into specialized HumanExperienceIR or AgentSurfaceIR targets while upholding cross-surface parity invariants."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

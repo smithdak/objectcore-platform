@@ -1,0 +1,90 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W0-007",
+  "title": "Layer 3-4 Governance, Mission Control & Agentic Company Contracts Freeze",
+  "description": "Freezes constitutional governance, Mission Control, Day-1 dogfood bootstrap, Engineering/Experience/Delivery teams, and self-improvement contracts.",
+  "wave": 0,
+  "owner_subsystem": "S21",
+  "owned_paths": [
+    "contracts/@objectcore/company-contracts"
+  ],
+  "depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-004",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "contracts_produced": [
+    "OC-CTR-GOV-001",
+    "OC-CTR-CTRL-001",
+    "OC-CTR-CTRL-002",
+    "OC-CTR-CTRL-003",
+    "OC-CTR-BOOT-001",
+    "OC-CTR-ENG-001",
+    "OC-CTR-EXP-001",
+    "OC-CTR-DELIV-001",
+    "OC-CTR-IMP-001"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002",
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-GRAPH-003",
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-PROOF-001",
+    "OC-CTR-PROOF-002",
+    "OC-CTR-PROOF-003",
+    "OC-CTR-DECIDE-001",
+    "OC-CTR-DECIDE-002",
+    "OC-CTR-DECIDE-003",
+    "OC-CTR-SURF-001",
+    "OC-CTR-SURF-002",
+    "OC-CTR-SURF-003",
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002",
+    "OC-CTR-MEM-001",
+    "OC-CTR-MEM-002",
+    "OC-CTR-IR-001",
+    "OC-CTR-SPI-001",
+    "OC-CTR-SPI-002",
+    "OC-CTR-LIFT-001",
+    "OC-CTR-PARITY-001",
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-CTR-CUTOVER-001"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-COMPANY-CONTRACTS",
+    "harness_path": "contracts/@objectcore/company-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-GOV-001",
+      "OC-CTR-CTRL-001",
+      "OC-CTR-CTRL-002",
+      "OC-CTR-CTRL-003",
+      "OC-CTR-BOOT-001",
+      "OC-CTR-ENG-001",
+      "OC-CTR-EXP-001",
+      "OC-CTR-DELIV-001",
+      "OC-CTR-IMP-001"
+    ],
+    "conformance_mode": "e2e-harness"
+  },
+  "gate_id": "OC-GATE-000"
+}

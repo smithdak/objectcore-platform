@@ -1,0 +1,126 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S05",
+  "code": "OC-NEURO-SYMBOLIC",
+  "name": "Neuro-Symbolic Decision & Risk-Calibrated Autonomy Engine",
+  "description": "Layer-2 neuro-symbolic decision substrate combining hard stratified Datalog/SMT symbolic veto invariants with formal lexicographic preference dominance, PII-free StructuralCausalModel counterfactual uplift ranking, risk-calibrated A0-A4 autonomy controls with auto-throttle, and the OC-REG-CAUSAL-EVAL plugin port.",
+  "layer": 2,
+  "milestone": "M2",
+  "requirement_refs": [
+    "R1.3",
+    "R4.1",
+    "R4.6"
+  ],
+  "spec_doc": "spec/05-neuro-symbolic-decision-autonomy.md",
+  "owned_target_packages": [
+    "packages/@objectcore/neuro-symbolic-engine"
+  ],
+  "dependencies": [
+    "S01",
+    "S02"
+  ],
+  "exports": [
+    "OC-CTR-DECIDE-001",
+    "OC-CTR-DECIDE-002",
+    "OC-CTR-DECIDE-003",
+    "OC-REG-CAUSAL-EVAL"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "HashAlg",
+        "DomainKind",
+        "CanonicalProfile",
+        "CanonicalValueAST",
+        "SignatureAlg",
+        "PrincipalClass",
+        "ProofKind",
+        "BlastRadiusTier",
+        "AxisScope",
+        "MerkleStep",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "LatticeScopeDescriptor",
+        "ResourceScopeDescriptor",
+        "CapabilityToken",
+        "RevocationFrontier",
+        "ProofReceipt",
+        "RootKeySet",
+        "VerifySignature",
+        "VerifyCapability",
+        "ComputeCanonicalDigest"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "CeremonyKind",
+        "AutonomyTier",
+        "QuorumSignatureEntry",
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-001",
+      "symbols": [
+        "NodeId",
+        "EdgeId",
+        "RoleName",
+        "CanonicalMap",
+        "TxCommitHash",
+        "TxWindow",
+        "ValidWindow",
+        "NodeRef",
+        "HyperNode",
+        "HyperEdge",
+        "QueryAt",
+        "AppendAssertion"
+      ]
+    },
+    {
+      "from_subsystem": "S02",
+      "contract_id": "OC-CTR-GRAPH-002",
+      "symbols": [
+        "AxisKind",
+        "LatticeCoord",
+        "FieldProvenance",
+        "ProvenanceTrace",
+        "ResolvedProjection",
+        "ResolveEffectiveGraph"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-DECIDE-001",
+    "INV-DECIDE-002",
+    "INV-DECIDE-003",
+    "INV-DECIDE-004",
+    "INV-DECIDE-005",
+    "INV-DECIDE-006",
+    "INV-DECIDE-007",
+    "INV-DECIDE-008",
+    "INV-DECIDE-009",
+    "INV-DECIDE-010"
+  ],
+  "extension_points": [
+    {
+      "point_id": "OC-REG-CAUSAL-EVAL",
+      "kind": "plugin-port",
+      "stability": "stable",
+      "capability_required": "OC-CAP-DECIDE-EVAL-REGISTER",
+      "description": "Registers pure, seed-deterministic counterfactual uplift and CATE estimator plugins constrained to PII-free ContextVectors and pinned S02 graph projections."
+    }
+  ],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "epoch-drain-4phase",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L2-engine-ring"
+  }
+}

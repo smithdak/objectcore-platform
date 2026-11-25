@@ -1,0 +1,730 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C11",
+  "owner_subsystem": "S11",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-SPI-001",
+      "title": "Zero-Privilege 5-Method DXPAdapterContract SPI",
+      "owner_subsystem": "S11",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Uniform Layer-1 service provider interface (probe, snapshot, delta, captureBehavioralBaseline, selfTestConformance) implemented symmetrically by all equal-class Layer-3 source adapters with strict read-only source safety, checkpoint determinism, and S14 registration descriptors targeting OC-REG-DXP-ADAPTER.",
+      "operations": [
+        {
+          "name": "probe",
+          "description": "Inspects source endpoint in read-only mode and returns adapter capabilities, fidelity tier, CDC support, rate limits, and declared degradation modes.",
+          "capability_required": "OC-CAP-SPI-PROBE",
+          "input_type": "ProbeInput",
+          "output_type": "AdapterCapabilityManifest",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-PROBE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "Source credentials expired or failed refresh via auth_secret_ref.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_AUTH_INSUFFICIENT_READONLY",
+              "description": "Credentials lack required read scope or violate read_only_enforced guard.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Source endpoint exhausted rate-limit retry budget.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_SOURCE_UNREACHABLE",
+              "description": "Source endpoint failed network or TLS connectivity.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Source probe exceeded ConnectionSpec.timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "conn.read_only_enforced equals true",
+            "conn.auth_secret_ref is an opaque vault handle containing zero inline secrets"
+          ],
+          "postconditions": [
+            "Zero mutations executed on source system",
+            "Returns complete AdapterCapabilityManifest with fidelity_tier and declared_degradation_modes"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "snapshot",
+          "description": "Extracts a deterministic chunked IRBundle slice from an optional resume Checkpoint with zero source mutations.",
+          "capability_required": "OC-CAP-SPI-SNAPSHOT",
+          "input_type": "SnapshotInput",
+          "output_type": "SnapshotChunkResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SNAPSHOT.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "Source credentials expired during snapshot pagination.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Source endpoint throttled snapshot extraction.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_PARTIAL_EXPORT_CORRUPT",
+              "description": "Extracted chunk failed checksum or structural integrity validation.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_CHECKPOINT_INVALID",
+              "description": "Supplied Checkpoint cursor or state_digest is invalid or stale.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_UNSUPPORTED_DOMAIN",
+              "description": "Requested IRDomainKind is unsupported by this adapter.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Snapshot chunk fetch exceeded ConnectionSpec.timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "conn.read_only_enforced equals true",
+            "checkpoint is null for initial scan or valid Checkpoint from prior chunk"
+          ],
+          "postconditions": [
+            "Resuming from any Checkpoint yields disjoint deterministic chunks whose folded IRBundle digest is invariant across retries",
+            "Zero vendor-specific keys appear outside SourceProvenance or OpaqueFragment"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "delta",
+          "description": "Fetches strictly monotonic incremental IRDeltaEvent records since a prior Checkpoint via native CDC or bounded watermark polling.",
+          "capability_required": "OC-CAP-SPI-DELTA",
+          "input_type": "DeltaInput",
+          "output_type": "DeltaBatchResult",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-DELTA.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "Source credentials expired during delta polling.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Source CDC or polling endpoint throttled requests.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_CHECKPOINT_INVALID",
+              "description": "Supplied since Checkpoint is invalid or outside retention window.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CDC_UNAVAILABLE",
+              "description": "Native CDC stream unavailable and watermark polling fallback could not complete.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Delta poll exceeded ConnectionSpec.timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "conn.read_only_enforced equals true",
+            "since is a valid Checkpoint with non-empty cursor_token"
+          ],
+          "postconditions": [
+            "Returned events have strictly increasing sequence_num and valid S10::IRDeltaEvent payloads",
+            "cdc_mode_used accurately reports native_cdc, polling_watermark, or degraded_unavailable"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "captureBehavioralBaseline",
+          "description": "Captures live HTTP, rendered DOM, semantic extract, persona matrix, and read-only synthetic probe baselines into an S10::IRBehavioralTraceBundle.",
+          "capability_required": "OC-CAP-SPI-BASELINE",
+          "input_type": "CaptureBaselineInput",
+          "output_type": "S10::IRBehavioralTraceBundle",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-BASELINE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_SOURCE_MUTATION_FORBIDDEN",
+              "description": "Synthetic form probe lacked require_non_mutating_marker or probe_dry_run_headers.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_AUTH_EXPIRED",
+              "description": "Source probe credentials expired.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_RATE_LIMITED",
+              "description": "Behavioral baseline crawl hit source rate limit.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_SOURCE_UNREACHABLE",
+              "description": "Target URL unreachable during baseline capture.",
+              "retryable": true
+            },
+            {
+              "code": "E_SPI_TIMEOUT",
+              "description": "Baseline capture exceeded ConnectionSpec.timeout_ms.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "conn.read_only_enforced equals true",
+            "All synthetic_form_probes satisfy require_non_mutating_marker == true or skip live POST"
+          ],
+          "postconditions": [
+            "Every executed probe sets non_mutating_verified == true",
+            "Returned S10::IRBehavioralTraceBundle carries valid canonical bundle_hash"
+          ],
+          "idempotency": "idempotent",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "selfTestConformance",
+          "description": "Executes deterministic offline mock fixtures through ConformanceHarness verifying IR validity, checkpoint resume, zero vendor leakage, and 5-fault degradation.",
+          "capability_required": "OC-CAP-SPI-SELFTEST",
+          "input_type": "SelfTestInput",
+          "output_type": "AdapterConformanceReport",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-SELFTEST.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CONFORMANCE_FAILED",
+              "description": "Adapter failed one or more ConformanceHarness invariants.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_VENDOR_LEAKAGE_DETECTED",
+              "description": "Adapter emitted vendor-specific identifiers outside quarantine slots.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "fixture provides deterministic offline mock payloads without network I/O"
+          ],
+          "postconditions": [
+            "Returns signed-ready AdapterConformanceReport attesting passed status across all domains and fault tests"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "DXPAdapterContract": {
+          "kind": "struct",
+          "description": "Canonical 5-method zero-privilege SPI interface signature implemented symmetrically by all equal-class source adapters.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "spi_semver": { "type": "S10::SemVer", "required": true },
+            "probe_op": { "type": "string", "required": true, "default": "probe" },
+            "snapshot_op": { "type": "string", "required": true, "default": "snapshot" },
+            "delta_op": { "type": "string", "required": true, "default": "delta" },
+            "baseline_op": { "type": "string", "required": true, "default": "captureBehavioralBaseline" },
+            "selftest_op": { "type": "string", "required": true, "default": "selfTestConformance" }
+          }
+        },
+        "EnvironmentKind": {
+          "kind": "enum",
+          "description": "Target source environment isolation mode.",
+          "variants": ["prod_readonly", "staging", "sandbox_export"]
+        },
+        "ConnectionSpec": {
+          "kind": "struct",
+          "description": "Read-only source connection descriptor holding vault handle auth_secret_ref rather than inline secrets.",
+          "extensible": true,
+          "fields": {
+            "connection_id": { "type": "string", "required": true },
+            "adapter_id": { "type": "string", "required": true },
+            "base_endpoint": { "type": "string", "required": true },
+            "auth_secret_ref": { "type": "string", "required": true },
+            "environment_kind": { "type": "EnvironmentKind", "required": true },
+            "read_only_enforced": { "type": "boolean", "required": true },
+            "probe_dry_run_headers": { "type": "Map<string, string>", "required": true },
+            "max_concurrency": { "type": "uint16", "required": true },
+            "rate_limit_rps": { "type": "uint32", "required": true },
+            "timeout_ms": { "type": "uint32", "required": true },
+            "extension_config": { "type": "Map<string, string>", "required": true },
+            "_preservedExtensions": { "type": "S10::IRUnknownFieldBag", "required": false, "default": {} }
+          }
+        },
+        "RateLimitProfile": {
+          "kind": "struct",
+          "description": "Declared source throttling and backoff profile.",
+          "fields": {
+            "max_rps": { "type": "uint32", "required": true },
+            "burst": { "type": "uint32", "required": true },
+            "retry_backoff_strategy": { "type": "string", "required": true }
+          }
+        },
+        "DegradationMode": {
+          "kind": "struct",
+          "description": "Explicitly declared bounded degradation behavior under source faults.",
+          "fields": {
+            "fault_kind": { "type": "string", "required": true },
+            "fallback_behavior": { "type": "string", "required": true },
+            "preserves_partial_bundle": { "type": "boolean", "required": true }
+          }
+        },
+        "AdapterCapabilityManifest": {
+          "kind": "struct",
+          "description": "Capability matrix returned by probe() without mutating source state.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "adapter_semver": { "type": "S10::SemVer", "required": true },
+            "supported_ir_version": { "type": "S10::SemVer", "required": true },
+            "supported_domains": { "type": "S10::IRDomainKind[]", "required": true },
+            "fidelity_tier": { "type": "S10::IRFidelityTier", "required": true },
+            "supports_cdc": { "type": "boolean", "required": true },
+            "supports_bitemporal_history": { "type": "boolean", "required": true },
+            "supports_behavioral_probing": { "type": "boolean", "required": true },
+            "rate_limit_profile": { "type": "RateLimitProfile", "required": true },
+            "declared_degradation_modes": { "type": "DegradationMode[]", "required": true }
+          }
+        },
+        "ScopeFilter": {
+          "kind": "struct",
+          "description": "Partitioned extraction scope filter for deterministic snapshot chunks.",
+          "fields": {
+            "site_keys": { "type": "string[]", "required": true },
+            "path_prefixes": { "type": "string[]", "required": true },
+            "locales": { "type": "S10::LocaleTag[]", "required": true },
+            "include_domains": { "type": "S10::IRDomainKind[]", "required": true },
+            "modified_after": { "type": "S10::TimestampUTC | null", "required": true },
+            "max_items_per_chunk": { "type": "uint32", "required": true }
+          }
+        },
+        "Checkpoint": {
+          "kind": "struct",
+          "description": "Opaque resumable snapshot and CDC cursor attested by state_digest.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "cursor_token": { "type": "string", "required": true },
+            "sequence_num": { "type": "uint64", "required": true },
+            "partition_key": { "type": "string", "required": true },
+            "source_watermark": { "type": "S10::TimestampUTC", "required": true },
+            "state_digest": { "type": "S10::IRDigest", "required": true }
+          }
+        },
+        "AdapterWarning": {
+          "kind": "struct",
+          "description": "Non-fatal extraction diagnostic attached to IRChunk.",
+          "fields": {
+            "warning_code": { "type": "string", "required": true },
+            "node_id": { "type": "S10::IRNodeId | null", "required": true },
+            "message": { "type": "string", "required": true }
+          }
+        },
+        "IRChunk": {
+          "kind": "struct",
+          "description": "Deterministic partial IRBundle slice paired with resume Checkpoint.",
+          "fields": {
+            "chunk_index": { "type": "uint64", "required": true },
+            "is_final": { "type": "boolean", "required": true },
+            "partial_bundle": { "type": "S10::IRBundle", "required": true },
+            "checkpoint": { "type": "Checkpoint", "required": true },
+            "warnings": { "type": "AdapterWarning[]", "required": true }
+          }
+        },
+        "CdcModeUsed": {
+          "kind": "enum",
+          "description": "Actual delta transport mechanism used by delta() invocation.",
+          "variants": ["native_cdc", "polling_watermark", "degraded_unavailable"]
+        },
+        "RouteProbeSpec": {
+          "kind": "struct",
+          "description": "Target route entry specification for behavioral baseline probing.",
+          "fields": {
+            "path": { "type": "string", "required": true },
+            "query": { "type": "string", "required": true },
+            "locales": { "type": "S10::LocaleTag[]", "required": true }
+          }
+        },
+        "PersonaProbeProfile": {
+          "kind": "struct",
+          "description": "Simulated persona header/geo context for baseline matrix probing.",
+          "fields": {
+            "persona_id": { "type": "string", "required": true },
+            "headers": { "type": "Map<string, string>", "required": true },
+            "geo_country": { "type": "string | null", "required": true }
+          }
+        },
+        "SyntheticFormProbe": {
+          "kind": "struct",
+          "description": "Non-mutating form validation probe descriptor.",
+          "fields": {
+            "effect_id": { "type": "S10::IRNodeId", "required": true },
+            "endpoint_path": { "type": "string", "required": true },
+            "sample_payload": { "type": "Map<string, string>", "required": true },
+            "require_non_mutating_marker": { "type": "boolean", "required": true }
+          }
+        },
+        "SyntheticSearchProbe": {
+          "kind": "struct",
+          "description": "Read-only search query probe descriptor.",
+          "fields": {
+            "effect_id": { "type": "S10::IRNodeId", "required": true },
+            "query_text": { "type": "string", "required": true },
+            "top_k": { "type": "uint16", "required": true }
+          }
+        },
+        "RouteProbeSet": {
+          "kind": "struct",
+          "description": "Complete behavioral baseline probe matrix input.",
+          "fields": {
+            "probe_set_id": { "type": "string", "required": true },
+            "routes": { "type": "RouteProbeSpec[]", "required": true },
+            "persona_profiles": { "type": "PersonaProbeProfile[]", "required": true },
+            "synthetic_form_probes": { "type": "SyntheticFormProbe[]", "required": true },
+            "synthetic_search_probes": { "type": "SyntheticSearchProbe[]", "required": true },
+            "viewport_profiles": { "type": "string[]", "required": true },
+            "require_non_mutating_marker": { "type": "boolean", "required": true }
+          }
+        },
+        "DXPAdapterRegistrationDescriptor": {
+          "kind": "struct",
+          "description": "Pure descriptor submitted by L3 adapters to S14 OC-REG-DXP-ADAPTER after passing ConformanceHarness.",
+          "fields": {
+            "target_registry_family": { "type": "string", "required": true, "default": "OC-REG-DXP-ADAPTER" },
+            "adapter_id": { "type": "string", "required": true },
+            "adapter_semver": { "type": "S10::SemVer", "required": true },
+            "spi_contract_semver": { "type": "S10::SemVer", "required": true },
+            "capability_manifest": { "type": "AdapterCapabilityManifest", "required": true },
+            "conformance_report_digest": { "type": "S10::IRDigest", "required": true }
+          }
+        },
+        "ProbeInput": {
+          "kind": "struct",
+          "description": "Input payload for probe().",
+          "fields": {
+            "conn": { "type": "ConnectionSpec", "required": true }
+          }
+        },
+        "SnapshotInput": {
+          "kind": "struct",
+          "description": "Input payload for snapshot().",
+          "fields": {
+            "conn": { "type": "ConnectionSpec", "required": true },
+            "scope": { "type": "ScopeFilter", "required": true },
+            "checkpoint": { "type": "Checkpoint | null", "required": true }
+          }
+        },
+        "SnapshotChunkResult": {
+          "kind": "struct",
+          "description": "Output payload for snapshot().",
+          "fields": {
+            "chunk": { "type": "IRChunk", "required": true },
+            "next_checkpoint": { "type": "Checkpoint", "required": true },
+            "has_more": { "type": "boolean", "required": true }
+          }
+        },
+        "DeltaInput": {
+          "kind": "struct",
+          "description": "Input payload for delta().",
+          "fields": {
+            "conn": { "type": "ConnectionSpec", "required": true },
+            "since": { "type": "Checkpoint", "required": true },
+            "max_events": { "type": "uint32", "required": true }
+          }
+        },
+        "DeltaBatchResult": {
+          "kind": "struct",
+          "description": "Output payload for delta() emitting S10::IRDeltaEvent batch and latest Checkpoint.",
+          "fields": {
+            "events": { "type": "S10::IRDeltaEvent[]", "required": true },
+            "latest_checkpoint": { "type": "Checkpoint", "required": true },
+            "cdc_mode_used": { "type": "CdcModeUsed", "required": true }
+          }
+        },
+        "CaptureBaselineInput": {
+          "kind": "struct",
+          "description": "Input payload for captureBehavioralBaseline().",
+          "fields": {
+            "conn": { "type": "ConnectionSpec", "required": true },
+            "probes": { "type": "RouteProbeSet", "required": true }
+          }
+        },
+        "SelfTestInput": {
+          "kind": "struct",
+          "description": "Input payload for selfTestConformance().",
+          "fields": {
+            "fixture": { "type": "SyntheticFixtureSpec", "required": true }
+          }
+        },
+        "AdapterError": {
+          "kind": "struct",
+          "description": "Structured degradation telemetry payload.",
+          "fields": {
+            "adapter_id": { "type": "string", "required": true },
+            "error_code": { "type": "string", "required": true },
+            "retryable": { "type": "boolean", "required": true },
+            "message": { "type": "string", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-SPI-SNAPSHOT-CHUNK-EMITTED",
+          "name": "SPISnapshotChunkEmitted",
+          "payload_type": "IRChunk",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when a deterministic snapshot chunk is produced by an adapter."
+        },
+        {
+          "event_id": "OC-EVT-SPI-DELTA-BATCH-EMITTED",
+          "name": "SPIDeltaBatchEmitted",
+          "payload_type": "DeltaBatchResult",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when an incremental IRDeltaEvent batch is produced by an adapter."
+        },
+        {
+          "event_id": "OC-EVT-SPI-DEGRADATION-TRIGGERED",
+          "name": "SPIDegradationTriggered",
+          "payload_type": "AdapterError",
+          "emission_guarantee": "best-effort-telemetry",
+          "description": "Emitted when a source fault triggers bounded adapter degradation."
+        }
+      ],
+      "invariants": [
+        "INV-SPI-001",
+        "INV-SPI-002",
+        "INV-SPI-003",
+        "INV-SPI-005"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    },
+    {
+      "contract_id": "OC-CTR-SPI-002",
+      "title": "Black-Box ConformanceHarness & Zero-Vendor-Leakage AST Auditor",
+      "owner_subsystem": "S11",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Vendor-agnostic black-box ConformanceHarness verifying deterministic replay, checkpoint resume, S10 IR validity, read-only probe safety, 5-fault degradation, and AST zero-vendor-leakage prior to S14 OC-REG-DXP-ADAPTER registration.",
+      "operations": [
+        {
+          "name": "RunConformanceSuite",
+          "description": "Runs the full black-box ConformanceHarness across determinism, checkpoint resume, S10 IR validation, vendor-leakage audit, read-only safety, and 5 injected fault modes.",
+          "capability_required": "OC-CAP-SPI-CONFORMANCE",
+          "input_type": "RunConformanceInput",
+          "output_type": "AdapterConformanceReport",
+          "errors": [
+            {
+              "code": "E_SPI_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller capability token failed S01::VerifyCapability for OC-CAP-SPI-CONFORMANCE.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_CONFORMANCE_FAILED",
+              "description": "One or more conformance suite assertions failed.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_VENDOR_LEAKAGE_DETECTED",
+              "description": "Vendor identifiers leaked into typed IR slots outside quarantine fields.",
+              "retryable": false
+            },
+            {
+              "code": "E_SPI_SOURCE_MUTATION_FORBIDDEN",
+              "description": "Adapter probe failed read-only safety enforcement.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "snapshot_chunks_a and snapshot_chunks_b represent independent deterministic replays of fixture"
+          ],
+          "postconditions": [
+            "passed equals true iff determinism, checkpoint_resume, zero_vendor_leakage, read_only_safety, and all 5 fault_injection_results pass"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        },
+        {
+          "name": "AuditZeroVendorLeakage",
+          "description": "Walks IRBundle and IRBehavioralTraceBundle ASTs excluding SourceProvenance and OpaqueFragment quarantine fields, failing if vendor identifiers leak into typed core IR.",
+          "capability_required": "public-pure",
+          "input_type": "LeakageAuditInput",
+          "output_type": "LeakageAuditReport",
+          "errors": [
+            {
+              "code": "E_SPI_VENDOR_LEAKAGE_DETECTED",
+              "description": "Forbidden vendor-specific type or identifier detected in typed IR fields.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "bundle is a valid S10::IRBundle"
+          ],
+          "postconditions": [
+            "clean equals true iff zero vendor-specific tokens appear outside provenance_index and OpaqueFragment quarantine fields"
+          ],
+          "idempotency": "pure",
+          "determinism": "deterministic-pure"
+        }
+      ],
+      "types": {
+        "FaultInjectionKind": {
+          "kind": "enum",
+          "description": "Mandatory 5-fault degradation scenarios tested by ConformanceHarness.",
+          "variants": ["rate_limit_429", "auth_expiry", "partial_chunk", "unliftable_fragment", "cdc_gap"]
+        },
+        "DomainCoverageStatus": {
+          "kind": "enum",
+          "description": "Per-domain conformance verdict.",
+          "variants": ["PASS", "DEGRADED", "FAIL"]
+        },
+        "SyntheticFixtureSpec": {
+          "kind": "struct",
+          "description": "Deterministic offline fixture bundle for ConformanceHarness.",
+          "fields": {
+            "fixture_id": { "type": "string", "required": true },
+            "ir_version": { "type": "S10::SemVer", "required": true },
+            "expected_domains": { "type": "S10::IRDomainKind[]", "required": true },
+            "source_mock_bundle_ref": { "type": "S10::BlobRef", "required": true },
+            "expected_route_probes": { "type": "RouteProbeSet", "required": true },
+            "inject_faults": { "type": "FaultInjectionKind[]", "required": true }
+          }
+        },
+        "FaultTestOutcome": {
+          "kind": "struct",
+          "description": "Outcome of a single fault-injection test.",
+          "fields": {
+            "fault_kind": { "type": "FaultInjectionKind", "required": true },
+            "passed": { "type": "boolean", "required": true },
+            "observed_error_code": { "type": "string | null", "required": true },
+            "notes": { "type": "string", "required": true }
+          }
+        },
+        "ConformanceFailure": {
+          "kind": "struct",
+          "description": "Structured conformance violation record.",
+          "fields": {
+            "check_name": { "type": "string", "required": true },
+            "error_code": { "type": "string", "required": true },
+            "field_path": { "type": "string | null", "required": true },
+            "message": { "type": "string", "required": true }
+          }
+        },
+        "ConformanceHarness": {
+          "kind": "struct",
+          "description": "Black-box verifier configuration binding ConformanceHarness execution.",
+          "fields": {
+            "harness_id": { "type": "string", "required": true },
+            "spi_semver": { "type": "S10::SemVer", "required": true },
+            "required_faults": { "type": "FaultInjectionKind[]", "required": true }
+          }
+        },
+        "AdapterConformanceReport": {
+          "kind": "struct",
+          "description": "Attested conformance suite report required prior to S14 OC-REG-DXP-ADAPTER admission.",
+          "fields": {
+            "report_id": { "type": "string", "required": true },
+            "adapter_id": { "type": "string", "required": true },
+            "adapter_semver": { "type": "S10::SemVer", "required": true },
+            "spi_semver": { "type": "S10::SemVer", "required": true },
+            "tested_at": { "type": "S10::TimestampUTC", "required": true },
+            "passed": { "type": "boolean", "required": true },
+            "domain_coverage_matrix": { "type": "Map<S10::IRDomainKind, DomainCoverageStatus>", "required": true },
+            "determinism_check_passed": { "type": "boolean", "required": true },
+            "checkpoint_resume_passed": { "type": "boolean", "required": true },
+            "zero_vendor_leakage_passed": { "type": "boolean", "required": true },
+            "read_only_safety_passed": { "type": "boolean", "required": true },
+            "fault_injection_results": { "type": "FaultTestOutcome[]", "required": true },
+            "failures": { "type": "ConformanceFailure[]", "required": true },
+            "report_digest": { "type": "S10::IRDigest", "required": true }
+          }
+        },
+        "RunConformanceInput": {
+          "kind": "struct",
+          "description": "Input payload for RunConformanceSuite.",
+          "fields": {
+            "adapter_descriptor": { "type": "DXPAdapterRegistrationDescriptor", "required": true },
+            "fixture": { "type": "SyntheticFixtureSpec", "required": true },
+            "snapshot_chunks_a": { "type": "IRChunk[]", "required": true },
+            "snapshot_chunks_b": { "type": "IRChunk[]", "required": true },
+            "delta_events": { "type": "S10::IRDeltaEvent[]", "required": true },
+            "trace_bundle": { "type": "S10::IRBehavioralTraceBundle", "required": true }
+          }
+        },
+        "LeakageAuditInput": {
+          "kind": "struct",
+          "description": "Input payload for AuditZeroVendorLeakage.",
+          "fields": {
+            "bundle": { "type": "S10::IRBundle", "required": true },
+            "trace_bundle": { "type": "S10::IRBehavioralTraceBundle | null", "required": true },
+            "manifest": { "type": "AdapterCapabilityManifest", "required": true }
+          }
+        },
+        "LeakageAuditReport": {
+          "kind": "struct",
+          "description": "AST walk audit report confirming zero vendor leakage.",
+          "fields": {
+            "clean": { "type": "boolean", "required": true },
+            "leaked_paths": { "type": "string[]", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-SPI-CONFORMANCE-ATTESTED",
+          "name": "SPIConformanceAttested",
+          "payload_type": "AdapterConformanceReport",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an adapter completes ConformanceHarness verification."
+        }
+      ],
+      "invariants": [
+        "INV-SPI-001",
+        "INV-SPI-004"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

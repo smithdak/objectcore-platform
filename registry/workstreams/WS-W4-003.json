@@ -1,0 +1,67 @@
+{
+  "$schema": "../schemas/workstream.schema.json",
+  "workstream_id": "OC-WS-W4-003",
+  "title": "S07 MCP Wire Protocol Implementation",
+  "description": "Implements MCP JSON-RPC adapter, MCP ProtocolTransportSpec registration (BindProtocolTransport), and MCP resource/tool binding over NegotiateSession/ExecuteQuery/SimulateBranchAction/ExecuteAct (OC-CTR-PROTO-001, OC-CTR-PROTO-002) in protocols/@objectcore/agent-mcp.",
+  "wave": 4,
+  "owner_subsystem": "S07",
+  "owned_paths": [
+    "protocols/@objectcore/agent-mcp"
+  ],
+  "depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W3-003",
+    "OC-WS-W4-001"
+  ],
+  "mock_ready_after": [
+    "OC-WS-W0-001",
+    "OC-WS-W0-002",
+    "OC-WS-W0-003",
+    "OC-WS-W0-005",
+    "OC-WS-W0-006"
+  ],
+  "integration_depends_on": [
+    "OC-WS-W0-006",
+    "OC-WS-W1-001",
+    "OC-WS-W1-002",
+    "OC-WS-W1-003",
+    "OC-WS-W2-001",
+    "OC-WS-W2-002",
+    "OC-WS-W2-003",
+    "OC-WS-W3-003",
+    "OC-WS-W4-001"
+  ],
+  "contracts_produced": [
+    "OC-CTR-PROTO-001",
+    "OC-CTR-PROTO-002"
+  ],
+  "contracts_consumed": [
+    "OC-CTR-EXT-001",
+    "OC-CTR-EXT-002",
+    "OC-CTR-FSM-001",
+    "OC-CTR-FSM-002",
+    "OC-CTR-GRAPH-001",
+    "OC-CTR-GRAPH-002",
+    "OC-CTR-GRAPH-003",
+    "OC-CTR-SURF-002",
+    "OC-CTR-SURF-003",
+    "OC-CTR-TCB-001",
+    "OC-CTR-TCB-002"
+  ],
+  "mock_harness": {
+    "harness_id": "OC-HARNESS-PROTOCOL-CONTRACTS",
+    "harness_path": "contracts/@objectcore/protocol-contracts/harness",
+    "provides_mocks_for": [
+      "OC-CTR-PROTO-001",
+      "OC-CTR-PROTO-002"
+    ],
+    "conformance_mode": "replay-snapshot"
+  },
+  "gate_id": "OC-GATE-004"
+}

@@ -1,0 +1,555 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C20",
+  "owner_subsystem": "S20",
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-CUTOVER-001",
+      "title": "Proof-Gated CutoverFSM, Shadow Eval, CDC Sync & Sub-Second Atomic Rollback",
+      "owner_subsystem": "S20",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Layer-3 zero-downtime strangler-fig edge cutover orchestrator governed by S03-certified CutoverFSM (OC-FSM-CUTOVER), requiring S13 MigrationParityCertificate admission, live shadow-eval differential parity gating, vendor-agnostic S11 CDC delta synchronization, split-brain write locking, sub-second dual-origin atomic rollback with WriteCompensationQueue, and S08-archived legacy decommissioning.",
+      "operations": [
+        {
+          "name": "initializeCutover",
+          "description": "Verifies S13::MigrationParityCertificate via S13::verifyCertificateSignature and S01, instantiates S03 OC-FSM-CUTOVER at PREFLIGHT, and transitions to SHADOW_EVAL.",
+          "capability_required": "OC-CAP-CUTOVER-INIT",
+          "input_type": "InitializeCutoverInput",
+          "output_type": "CutoverSessionState",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-INIT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_INVALID_PARITY_CERT",
+              "description": "Supplied MigrationParityCertificate failed S13/S01 verification or has verdict FAIL.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_CERT_EXPIRED",
+              "description": "Supplied MigrationParityCertificate dual-clock TTL expired.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_FSM_GUARD_REJECTED",
+              "description": "S03 CutoverFSM ProofCarryingGuard rejected PREFLIGHT -> SHADOW_EVAL transition.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S13::verifyCertificateSignature verifies parity_certificate against independent caller-supplied (expected_ir_bundle_hash, expected_baseline_hash, expected_r1_branch_commit_hash, now_tx, now_utc_ms) and returns valid_for_cutover == true",
+            "dual_origin_ready equals true across cohort_plan and 1 <= cohort_plan.total_cohorts <= 33"
+          ],
+          "postconditions": [
+            "Creates S03 FSM instance for OC-FSM-CUTOVER and commits CO-T01 transition via S03::RequestTransition with explicit eval_time_ns into SHADOW_EVAL"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "evaluateShadowTraffic",
+          "description": "Mirrors sampled live edge traffic asynchronously to ObjectCore preview, scores differential parity against policy, and emits a signed CANARY_TELEMETRY ProofReceipt.",
+          "capability_required": "OC-CAP-CUTOVER-SHADOW",
+          "input_type": "EvaluateShadowTrafficInput",
+          "output_type": "ShadowEvalWindowReport",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-SHADOW capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_SHADOW_PARITY_BELOW_THRESHOLD",
+              "description": "Live shadow differential parity score fell below min_shadow_parity_score.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "session.active_stage equals SHADOW_EVAL"
+          ],
+          "postconditions": [
+            "Returns ShadowEvalWindowReport with signed S01::ProofReceipt for CANARY_TELEMETRY"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "syncCdcDelta",
+          "description": "Consumes vendor-agnostic S11 delta() IRDeltaEvent batches during shadow/canary/drain windows and enforces split-brain write-lock rules.",
+          "capability_required": "OC-CAP-CUTOVER-CDC-SYNC",
+          "input_type": "SyncCdcDeltaInput",
+          "output_type": "CdcSyncBatchReceipt",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-CDC-SYNC capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_CDC_LAG_EXCEEDED",
+              "description": "Observed cdc_lag_ms exceeded cohort_plan.max_cdc_lag_ms.",
+              "retryable": true
+            },
+            {
+              "code": "E_CUTOVER_SPLIT_BRAIN_WRITE_CONFLICT",
+              "description": "Divergent origin mutation violated cohort WriteAuthorityMode.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "session.active_stage in {SHADOW_EVAL, CANARY_SLICE, FULL_CUTOVER, LEGACY_DRAIN_READONLY}"
+          ],
+          "postconditions": [
+            "Updates session Checkpoint, cdc_lag_ms, and pending_cdc_events monotonically"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "advanceCohort",
+          "description": "Executes proof-carrying CutoverFSM transitions (SHADOW_EVAL -> CANARY_SLICE -> STEP_CANARY_COHORT -> FULL_CUTOVER -> LEGACY_DRAIN_READONLY) via S03::RequestTransition.",
+          "capability_required": "OC-CAP-CUTOVER-ADVANCE",
+          "input_type": "AdvanceCohortInput",
+          "output_type": "CutoverSessionState",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-ADVANCE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_FSM_GUARD_REJECTED",
+              "description": "S03 ProofCarryingGuard rejected cohort promotion due to missing proofs or SLA breach.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_CDC_LAG_EXCEEDED",
+              "description": "CDC lag exceeds threshold blocking cohort advancement.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "Required S01::ProofReceipt instances for target CutoverFSM transition verify under explicit (now_tx, now_utc_ms, eval_time_ns)"
+          ],
+          "postconditions": [
+            "Advances CutoverFSM state and updates edge routing pointer and WriteAuthorityMode lock"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "triggerRollback",
+          "description": "Executes sub-second (<1000ms) atomic routing pointer revert to LEGACY origin via S03 POINTER_REVERT while preserving post-cutover ObjectCore writes in WriteCompensationQueue.",
+          "capability_required": "OC-CAP-CUTOVER-ROLLBACK",
+          "input_type": "TriggerRollbackInput",
+          "output_type": "RollbackAttestation",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-ROLLBACK capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_ROLLBACK_LATENCY_SLA_BREACH",
+              "description": "Pointer revert exceeded 1000ms sub-second SLA target.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_FSM_GUARD_REJECTED",
+              "description": "Rollback transition rejected due to missing ROLLBACK_TRIGGER ProofReceipt.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "session.active_stage in {PREFLIGHT, SHADOW_EVAL, CANARY_SLICE, FULL_CUTOVER}"
+          ],
+          "postconditions": [
+            "Atomically sets active_origin_pointer = LEGACY in < 1000ms and advances routing_epoch",
+            "Captures all post-cutover mutations into idempotency-keyed WriteCompensationQueue"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "decommissionLegacy",
+          "description": "Verifies zero pending CDC/compensation items and legacy token revocation, archives immutable certificate and FSM chain into S08, and transitions CutoverFSM to DECOMMISSIONED.",
+          "capability_required": "OC-CAP-CUTOVER-DECOMMISSION",
+          "input_type": "DecommissionLegacyInput",
+          "output_type": "DecommissionAttestation",
+          "errors": [
+            {
+              "code": "E_CUTOVER_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-CUTOVER-DECOMMISSION capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_CUTOVER_DRAIN_INCOMPLETE",
+              "description": "Pending CDC events, non-empty compensation queue, or unrevoked adapter tokens block decommissioning.",
+              "retryable": true
+            },
+            {
+              "code": "E_CUTOVER_S08_ARCHIVE_FAILED",
+              "description": "Archiving MigrationParityCertificate and TransitionReceipt chain into S08 failed.",
+              "retryable": true
+            }
+          ],
+          "preconditions": [
+            "session.active_stage equals LEGACY_DRAIN_READONLY",
+            "drain_receipt.pending_cdc_events == 0 and legacy_adapter_tokens_revoked == true"
+          ],
+          "postconditions": [
+            "Commits CO-T06 transition into terminal DECOMMISSIONED state",
+            "Archives parity cert and FSM receipt chain digest in S08"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        }
+      ],
+      "types": {
+        "CutoverFSM": {
+          "kind": "alias",
+          "description": "S03-certified CutoverFSM statechart machine identifier OC-FSM-CUTOVER.",
+          "base_type": "S03::StatechartSpec"
+        },
+        "CutoverStage": {
+          "kind": "enum",
+          "description": "Seven states of S03-verified CutoverFSM (OC-FSM-CUTOVER).",
+          "variants": [
+            "PREFLIGHT",
+            "SHADOW_EVAL",
+            "CANARY_SLICE",
+            "FULL_CUTOVER",
+            "LEGACY_DRAIN_READONLY",
+            "DECOMMISSIONED",
+            "ROLLED_BACK"
+          ]
+        },
+        "WriteAuthorityMode": {
+          "kind": "enum",
+          "description": "Split-brain prevention write lock discipline per cohort.",
+          "variants": ["LEGACY_MASTER_READONLY_EDGE", "COHORT_WRITE_LOCK", "DETERMINISTIC_PRECEDENCE"]
+        },
+        "PrecedenceRule": {
+          "kind": "enum",
+          "description": "Deterministic conflict precedence rule for concurrent mutations.",
+          "variants": ["OBJECTCORE_WINS_FOR_PROMOTED_COHORT", "LEGACY_WINS_FOR_UNPROMOTED_COHORT", "FAIL_ON_DIVERGENT_WRITE"]
+        },
+        "OriginPointer": {
+          "kind": "enum",
+          "description": "Atomic active routing pointer inside DualOriginRoutingTable.",
+          "variants": ["LEGACY", "DUAL_SPLIT", "OBJECTCORE"]
+        },
+        "CutoverCohortSlice": {
+          "kind": "struct",
+          "description": "Single traffic cohort slice with SLA bounds and write-authority lock mode.",
+          "fields": {
+            "cohort_index": { "type": "uint16", "required": true },
+            "cohort_id": { "type": "string", "required": true },
+            "traffic_pct": { "type": "uint8", "required": true },
+            "route_prefixes": { "type": "string[]", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "write_authority_mode": { "type": "WriteAuthorityMode", "required": true },
+            "precedence_rule": { "type": "PrecedenceRule", "required": true },
+            "max_p99_ms": { "type": "uint32", "required": true },
+            "max_5xx_rate": { "type": "float64", "required": true }
+          }
+        },
+        "CutoverCohortPlan": {
+          "kind": "struct",
+          "description": "Complete staged canary and soak plan for dual-origin edge cutover with 1 <= total_cohorts <= 33.",
+          "fields": {
+            "plan_id": { "type": "string", "required": true },
+            "total_cohorts": { "type": "uint16", "required": true, "description": "Bounded cohort count satisfying 1 <= total_cohorts <= 33 (matching CO-T03 max_retry_bound: 32)." },
+            "cohorts": { "type": "CutoverCohortSlice[]", "required": true },
+            "min_shadow_window_secs": { "type": "uint32", "required": true },
+            "min_shadow_parity_score": { "type": "float64", "required": true },
+            "max_cdc_lag_ms": { "type": "uint32", "required": true },
+            "min_full_soak_secs": { "type": "uint32", "required": true },
+            "legacy_origin_digest": { "type": "S01::ContentDigest", "required": true },
+            "objectcore_origin_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "CompensationStatus": {
+          "kind": "enum",
+          "description": "Lifecycle status of a captured post-cutover compensation write.",
+          "variants": ["PENDING", "REPLAYED", "ESCALATED_HMC"]
+        },
+        "CompensationRecord": {
+          "kind": "struct",
+          "description": "Idempotency-keyed post-cutover mutation record preserved across atomic rollback.",
+          "fields": {
+            "compensation_id": { "type": "string", "required": true },
+            "idempotency_key": { "type": "string", "required": true },
+            "cohort_id": { "type": "string", "required": true },
+            "entity_or_sink_ref": { "type": "string", "required": true },
+            "payload_digest": { "type": "S01::ContentDigest", "required": true },
+            "occurred_at_utc_ms": { "type": "uint64", "required": true },
+            "status": { "type": "CompensationStatus", "required": true }
+          }
+        },
+        "WriteCompensationQueue": {
+          "kind": "struct",
+          "description": "Durable queue preserving post-cutover mutations during sub-second rollback.",
+          "fields": {
+            "queue_digest": { "type": "S01::ContentDigest", "required": true },
+            "pending_count": { "type": "uint32", "required": true },
+            "records": { "type": "CompensationRecord[]", "required": true }
+          }
+        },
+        "CutoverSessionState": {
+          "kind": "struct",
+          "description": "Authoritative runtime projection of an active CutoverFSM session.",
+          "extensible": true,
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "fsm_instance_id": { "type": "S03::InstanceId", "required": true },
+            "fsm_machine_id": { "type": "S03::MachineId", "required": true },
+            "active_stage": { "type": "CutoverStage", "required": true },
+            "current_cohort_index": { "type": "uint16", "required": true },
+            "parity_cert_digest": { "type": "S01::ContentDigest", "required": true },
+            "r1_branch_commit_hash": { "type": "S01::ContentDigest", "required": true },
+            "active_origin_pointer": { "type": "OriginPointer", "required": true },
+            "routing_epoch": { "type": "uint64", "required": true },
+            "cdc_lag_ms": { "type": "uint32", "required": true },
+            "pending_cdc_events": { "type": "uint32", "required": true },
+            "write_lock_active": { "type": "boolean", "required": true },
+            "compensation_queue": { "type": "WriteCompensationQueue", "required": true },
+            "head_transition_receipt_hash": { "type": "S01::ContentDigest", "required": true },
+            "_preservedExtensions": { "type": "S01::PreservedExtensionBag", "required": false, "default": {} }
+          }
+        },
+        "ShadowEvalWindowReport": {
+          "kind": "struct",
+          "description": "Live shadow-eval differential parity measurement with signed CANARY_TELEMETRY ProofReceipt.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "samples_evaluated": { "type": "uint32", "required": true },
+            "shadow_parity_score": { "type": "float64", "required": true },
+            "shadow_window_secs": { "type": "uint32", "required": true },
+            "critical_diff_faults": { "type": "uint32", "required": true },
+            "cdc_lag_ms": { "type": "uint32", "required": true },
+            "telemetry_proof_receipt": { "type": "S01::ProofReceipt", "required": true }
+          }
+        },
+        "CdcSyncBatchReceipt": {
+          "kind": "struct",
+          "description": "Receipt confirming incremental S11 CDC delta synchronization.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "from_checkpoint": { "type": "string", "required": true },
+            "to_checkpoint": { "type": "string", "required": true },
+            "events_applied": { "type": "uint32", "required": true },
+            "cdc_lag_ms": { "type": "uint32", "required": true },
+            "pending_cdc_events": { "type": "uint32", "required": true },
+            "batch_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "RollbackTriggerKind": {
+          "kind": "enum",
+          "description": "Authorized trigger classification for sub-second atomic rollback.",
+          "variants": [
+            "SLA_CIRCUIT_BREAKER",
+            "SHADOW_OR_CANARY_DRIFT",
+            "CDC_LAG_BREACH",
+            "HMC_HUMAN_VETO",
+            "MANUAL_OPERATOR"
+          ]
+        },
+        "RollbackAttestation": {
+          "kind": "struct",
+          "description": "Signed attestation proving <1s routing pointer revert and zero write loss.",
+          "fields": {
+            "attestation_id": { "type": "string", "required": true },
+            "session_id": { "type": "string", "required": true },
+            "trigger_kind": { "type": "RollbackTriggerKind", "required": true },
+            "from_stage": { "type": "CutoverStage", "required": true },
+            "routing_epoch_before": { "type": "uint64", "required": true },
+            "routing_epoch_after": { "type": "uint64", "required": true },
+            "pointer_revert_latency_ms": { "type": "uint32", "required": true },
+            "preserved_compensation_records": { "type": "uint32", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true },
+            "attestation_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "DrainReceipt": {
+          "kind": "struct",
+          "description": "Read-only legacy soak, credential revocation, and S08 archival verification receipt.",
+          "fields": {
+            "drain_id": { "type": "string", "required": true },
+            "legacy_authoring_frozen": { "type": "boolean", "required": true },
+            "full_soak_secs": { "type": "uint32", "required": true },
+            "pending_cdc_events": { "type": "uint32", "required": true },
+            "legacy_adapter_tokens_revoked": { "type": "boolean", "required": true },
+            "s08_memory_episode_id": { "type": "string", "required": true },
+            "s08_archive_digest": { "type": "S01::ContentDigest", "required": true },
+            "retention_proof_receipt": { "type": "S01::ProofReceipt", "required": true }
+          }
+        },
+        "DecommissionAttestation": {
+          "kind": "struct",
+          "description": "Final immutable decommissioning attestation archived in S08.",
+          "fields": {
+            "attestation_id": { "type": "string", "required": true },
+            "session_id": { "type": "string", "required": true },
+            "cert_digest": { "type": "S01::ContentDigest", "required": true },
+            "fsm_chain_head_hash": { "type": "S01::ContentDigest", "required": true },
+            "s08_archive_digest": { "type": "S01::ContentDigest", "required": true },
+            "transition_receipt": { "type": "S03::TransitionReceipt", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation", "required": true },
+            "attestation_digest": { "type": "S01::ContentDigest", "required": true }
+          }
+        },
+        "InitializeCutoverInput": {
+          "kind": "struct",
+          "description": "Input payload for initializeCutover.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "parity_certificate": { "type": "S13::MigrationParityCertificate", "required": true },
+            "expected_ir_bundle_hash": { "type": "S01::ContentDigest", "required": true },
+            "expected_baseline_hash": { "type": "S10::IRDigest", "required": true },
+            "expected_r1_branch_commit_hash": { "type": "S01::ContentDigest", "required": true },
+            "route_table": { "type": "S10::IRRouteTable", "required": true },
+            "cohort_plan": { "type": "CutoverCohortPlan", "required": true },
+            "dual_origin_ready": { "type": "boolean", "required": true },
+            "committed_merkle_roots": { "type": "S01::ContentDigest[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "EvaluateShadowTrafficInput": {
+          "kind": "struct",
+          "description": "Input payload for evaluateShadowTraffic.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "sample_rate_pct": { "type": "float64", "required": true },
+            "window_secs": { "type": "uint32", "required": true },
+            "threshold_policy": { "type": "S13::ParityThresholdPolicy", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "SyncCdcDeltaInput": {
+          "kind": "struct",
+          "description": "Input payload for syncCdcDelta.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "connection": { "type": "S11::ConnectionSpec", "required": true },
+            "since_checkpoint": { "type": "S11::Checkpoint", "required": true },
+            "delta_batch": { "type": "S11::DeltaBatchResult", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "AdvanceCohortInput": {
+          "kind": "struct",
+          "description": "Input payload for advanceCohort.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "target_event": { "type": "string", "required": true },
+            "proof_receipts": { "type": "S01::ProofReceipt[]", "required": true },
+            "quorum_attestations": { "type": "S01::QuorumAttestation[]", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "TriggerRollbackInput": {
+          "kind": "struct",
+          "description": "Input payload for triggerRollback.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "trigger_kind": { "type": "RollbackTriggerKind", "required": true },
+            "rollback_proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        },
+        "DecommissionLegacyInput": {
+          "kind": "struct",
+          "description": "Input payload for decommissionLegacy.",
+          "fields": {
+            "session_id": { "type": "string", "required": true },
+            "drain_receipt": { "type": "DrainReceipt", "required": true },
+            "signoff_proof_receipt": { "type": "S01::ProofReceipt", "required": true },
+            "quorum_attestation": { "type": "S01::QuorumAttestation", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true },
+            "cap_token": { "type": "S01::CapabilityToken", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-CUTOVER-INITIALIZED",
+          "name": "CutoverInitialized",
+          "payload_type": "CutoverSessionState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when a verified MigrationParityCertificate initializes a CutoverFSM session."
+        },
+        {
+          "event_id": "OC-EVT-CUTOVER-STAGE-ADVANCED",
+          "name": "CutoverStageAdvanced",
+          "payload_type": "CutoverSessionState",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when CutoverFSM advances through shadow, canary, full cutover, or drain stages."
+        },
+        {
+          "event_id": "OC-EVT-CUTOVER-CDC-BATCH-SYNCED",
+          "name": "CutoverCDCBatchSynced",
+          "payload_type": "CdcSyncBatchReceipt",
+          "emission_guarantee": "at-least-once",
+          "description": "Emitted when an incremental S11 CDC delta batch synchronizes."
+        },
+        {
+          "event_id": "OC-EVT-CUTOVER-ROLLED-BACK",
+          "name": "CutoverRolledBack",
+          "payload_type": "RollbackAttestation",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when sub-second atomic pointer rollback completes with WriteCompensationQueue preservation."
+        },
+        {
+          "event_id": "OC-EVT-CUTOVER-DECOMMISSIONED",
+          "name": "CutoverLegacyDecommissioned",
+          "payload_type": "DecommissionAttestation",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when legacy origin decommissions and archives parity proof receipts in S08."
+        }
+      ],
+      "invariants": [
+        "INV-CUTOVER-001",
+        "INV-CUTOVER-002",
+        "INV-CUTOVER-003",
+        "INV-CUTOVER-004",
+        "INV-CUTOVER-005",
+        "INV-CUTOVER-006"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}

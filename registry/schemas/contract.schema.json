@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://objectcore.ai/schemas/contract.schema.json",
+  "title": "ObjectCore Contract Group Manifest",
+  "description": "Schema for registry/contracts/CXX-*.json defining subsystem interface contracts, operations, algebraic types, events, invariants, and evolution rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["group_id", "owner_subsystem", "spec_doc", "contracts"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "group_id": {
+      "type": "string",
+      "pattern": "^C[0-9]{2}$"
+    },
+    "owner_subsystem": {
+      "type": "string",
+      "pattern": "^S[0-9]{2}$"
+    },
+    "spec_doc": {
+      "type": "string",
+      "pattern": "^spec/[0-9]{2}-[a-z0-9-]+\\.md$"
+    },
+    "contracts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Contract" }
+    }
+  },
+  "$defs": {
+    "Contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_id",
+        "title",
+        "owner_subsystem",
+        "semver",
+        "stability",
+        "description",
+        "operations",
+        "types",
+        "events",
+        "invariants",
+        "evolution_rules"
+      ],
+      "properties": {
+        "contract_id": {
+          "type": "string",
+          "pattern": "^OC-CTR-[A-Z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3
+        },
+        "owner_subsystem": {
+          "type": "string",
+          "pattern": "^S[0-9]{2}$"
+        },
+        "semver": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+        },
+        "stability": {
+          "type": "string",
+          "enum": ["frozen-tcb", "stable", "evolving"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Operation" }
+        },
+        "types": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[A-Z][A-Za-z0-9_]*$": { "$ref": "#/$defs/TypeDef" }
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EventDef" }
+        },
+        "invariants": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^INV-(?:SYS|[A-Z0-9-]+)-[0-9]{3}$"
+          }
+        },
+        "evolution_rules": { "$ref": "#/$defs/EvolutionRules" }
+      }
+    },
+    "Operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "capability_required",
+        "input_type",
+        "output_type",
+        "errors",
+        "preconditions",
+        "postconditions",
+        "idempotency",
+        "determinism"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10
+        },
+        "capability_required": {
+          "type": "string",
+          "pattern": "^(?:OC-CAP-[A-Z0-9-]+|public-pure)$"
+        },
+        "input_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "description", "retryable"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^E_[A-Z0-9_]+$"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 5
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "preconditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 5
+          }
+        },
+        "postconditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 5
+          }
+        },
+        "idempotency": {
+          "type": "string",
+          "enum": ["pure", "idempotent", "idempotent-with-key", "non-idempotent-append"]
+        },
+        "determinism": {
+          "type": "string",
+          "enum": [
+            "deterministic-pure",
+            "deterministic-given-tx-snapshot",
+            "bounded-stochastic-with-seed",
+            "effectful-attested"
+          ]
+        }
+      }
+    },
+    "TypeDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "description"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["struct", "enum", "union", "primitive", "alias"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z_][a-zA-Z0-9_]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "required"],
+              "properties": {
+                "type": { "type": "string", "minLength": 1 },
+                "required": { "type": "boolean" },
+                "default": {},
+                "description": { "type": "string" }
+              }
+            }
+          }
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "base_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extensible": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "struct" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["fields"]
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "enum" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["variants"]
+          }
+        }
+      ]
+    },
+    "EventDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "name", "payload_type", "emission_guarantee", "description"],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^OC-EVT-[A-Z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9_]*$"
+        },
+        "payload_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "emission_guarantee": {
+          "type": "string",
+          "enum": ["at-least-once", "exactly-once-ledger", "best-effort-telemetry"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5
+        }
+      }
+    },
+    "EvolutionRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "additive_only",
+        "unknown_preservation",
+        "min_compatible_major",
+        "codec_required_on_major"
+      ],
+      "properties": {
+        "additive_only": { "type": "boolean" },
+        "unknown_preservation": { "type": "boolean" },
+        "min_compatible_major": { "type": "integer", "minimum": 0 },
+        "codec_required_on_major": { "type": "boolean" },
+        "breaking_change_gate": {
+          "type": "string",
+          "enum": ["tcb-quorum-offline", "contract-freeze-gate", "major-epoch-codec-verified"]
+        }
+      }
+    }
+  }
+}

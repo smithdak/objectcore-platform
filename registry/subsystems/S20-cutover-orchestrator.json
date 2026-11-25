@@ -1,0 +1,156 @@
+{
+  "$schema": "../schemas/subsystem.schema.json",
+  "id": "S20",
+  "code": "OC-CUTOVER-ORCHESTRATOR",
+  "name": "Zero-Downtime Strangler-Fig Edge Cutover Orchestrator",
+  "description": "Layer-3 proof-gated edge strangler cutover orchestrator executing S03-certified CutoverFSM transitions, live shadow-eval differential parity gating, S11 CDC delta synchronization, split-brain write locking, sub-second dual-origin atomic rollback, and S08-archived legacy decommissioning.",
+  "layer": 3,
+  "milestone": "M3",
+  "requirement_refs": [
+    "R2-F16",
+    "R2-F17",
+    "R2-F18",
+    "R4.1",
+    "R4.8"
+  ],
+  "spec_doc": "spec/10-unified-dxp-migration-engine.md",
+  "owned_target_packages": [
+    "protocols/@objectcore/edge-strangler"
+  ],
+  "dependencies": [
+    "S01",
+    "S03",
+    "S08",
+    "S10",
+    "S11",
+    "S13"
+  ],
+  "exports": [
+    "OC-CTR-CUTOVER-001"
+  ],
+  "imports": [
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-001",
+      "symbols": [
+        "ComputeCanonicalDigest",
+        "VerifySignature",
+        "VerifyCapability",
+        "VerifyProofReceipt",
+        "PreservedExtensionBag",
+        "ContentDigest",
+        "SignatureEnvelope",
+        "PrincipalId",
+        "CapabilityToken",
+        "ProofReceipt",
+        "ProofKind",
+        "LatticeScopeDescriptor",
+        "RootKeySet",
+        "RevocationFrontier",
+        "TrustedVerifierRegistry"
+      ]
+    },
+    {
+      "from_subsystem": "S01",
+      "contract_id": "OC-CTR-TCB-002",
+      "symbols": [
+        "QuorumAttestation",
+        "VerifyQuorumAttestation"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-001",
+      "symbols": [
+        "RegisterStateMachine",
+        "VerifyStatechartModel",
+        "GetStateMachineSpec",
+        "MachineId",
+        "StatechartSpec",
+        "VerifiedSpecReceipt"
+      ]
+    },
+    {
+      "from_subsystem": "S03",
+      "contract_id": "OC-CTR-FSM-002",
+      "symbols": [
+        "InstantiateMachine",
+        "RequestTransition",
+        "SimulateTransition",
+        "GetInstanceState",
+        "VerifyTransitionChain",
+        "InstanceId",
+        "TransitionReceipt",
+        "FSMInstanceState"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-001",
+      "symbols": [
+        "MemoryQuotaPolicy",
+        "ConfigureMemoryQuota",
+        "CryptoEraseExpired"
+      ]
+    },
+    {
+      "from_subsystem": "S08",
+      "contract_id": "OC-CTR-MEM-002",
+      "symbols": [
+        "WriteMemoryEntry",
+        "MemoryEnvelopeRef",
+        "MemoryId"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-001",
+      "symbols": [
+        "IRRouteTable",
+        "IRDigest"
+      ]
+    },
+    {
+      "from_subsystem": "S10",
+      "contract_id": "OC-CTR-IR-002",
+      "symbols": [
+        "IRDeltaEvent"
+      ]
+    },
+    {
+      "from_subsystem": "S11",
+      "contract_id": "OC-CTR-SPI-001",
+      "symbols": [
+        "ConnectionSpec",
+        "Checkpoint",
+        "DeltaBatchResult",
+        "delta"
+      ]
+    },
+    {
+      "from_subsystem": "S13",
+      "contract_id": "OC-CTR-PARITY-001",
+      "symbols": [
+        "MigrationParityCertificate",
+        "ParityThresholdPolicy",
+        "CertificateVerificationVerdict",
+        "verifyCertificateSignature"
+      ]
+    }
+  ],
+  "invariants": [
+    "INV-CUTOVER-001",
+    "INV-CUTOVER-002",
+    "INV-CUTOVER-003",
+    "INV-CUTOVER-004",
+    "INV-CUTOVER-005",
+    "INV-CUTOVER-006"
+  ],
+  "extension_points": [],
+  "evolution_policy": {
+    "hot_swappable": true,
+    "upgrade_mode": "blue-green-edge",
+    "compatibility_policy": "additive-only-with-codec",
+    "tcb_ring": "L3-adapter-ring"
+  }
+}

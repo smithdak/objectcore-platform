@@ -1,0 +1,458 @@
+{
+  "$schema": "../schemas/contract.schema.json",
+  "group_id": "C25",
+  "owner_subsystem": "S25",
+  "spec_doc": "spec/11-autonomous-agentic-company.md",
+  "contracts": [
+    {
+      "contract_id": "OC-CTR-DELIV-001",
+      "title": "Tenant-Isolated Migration Delivery, Adapter Admission & Cutover Orchestration",
+      "owner_subsystem": "S25",
+      "semver": "1.0.0",
+      "stability": "stable",
+      "description": "Orchestrates customer DXP migrations over cryptographically isolated S02 tenant branches, closes M3 Seam (a) by pairing S11/adapter submissions with S04::ProofBundle and TCB anchors for S14::RegisterExtension, drives S11/S12 ingestion/lifting/triage, closes M3 Seam (b) by provisioning cutover/FSM capabilities and all 16 S20::InitializeCutoverInput fields, and publishes zero-PII anonymized lessons to S08 and S21.",
+      "operations": [
+        {
+          "name": "ProvisionTenantMigrationWorkspace",
+          "description": "Enforces non-empty EXACT_SET tenant_ids and delimiter-safe /tenants/<tenant_id>/ node_prefixes on S01::ResourceScopeDescriptor, attenuates a tenant-isolated CapabilityToken via S01::AttenuateCapability, and forks an isolated S02::SpeculativeBranch.",
+          "capability_required": "OC-CAP-DELIV-TENANT-PROVISION",
+          "input_type": "ProvisionTenantWorkspaceInput",
+          "output_type": "TenantMigrationWorkspace",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-TENANT-PROVISION capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_TENANT_ISOLATION_VIOLATION",
+              "description": "ResourceScopeDescriptor lacked non-empty EXACT_SET tenant_ids or /tenants/<tenant_id>/ node_prefixes.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_CROSS_TENANT_LEAK_BLOCKED",
+              "description": "Target branch_id is trunk or overlaps an existing tenant graph prefix.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "tenant_id is non-empty and resource_scope.tenant_ids == {mode: EXACT_SET, values: [tenant_id]}",
+            "resource_scope.node_prefixes contains /tenants/<tenant_id>/ and target_branch_id != trunk"
+          ],
+          "postconditions": [
+            "Returns TenantMigrationWorkspace pinned to isolated S02::SpeculativeBranch and attenuated CapabilityToken"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "AdmitSourceAdapterForDelivery",
+          "description": "Closes M3 Seam (a): validates S11::DXPAdapterRegistrationDescriptor, conformance_report_digest, S14::ExtensionManifest, and ready_for_s14_admission == true, pairs them with S04::ProofBundle and TCB anchors into S14::RegisterExtensionInput, and invokes S14::RegisterExtension under OC-REG-DXP-ADAPTER.",
+          "capability_required": "OC-CAP-DELIV-ADAPTER-ADMIT",
+          "input_type": "AdmitSourceAdapterInput",
+          "output_type": "AdapterAdmissionOutcome",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-ADAPTER-ADMIT capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_ADAPTER_SUBMISSION_INVALID",
+              "description": "Adapter submission lacked ready_for_s14_admission == true, OC-REG-DXP-ADAPTER family, or target_layer >= 1.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_S14_ADMISSION_REJECTED",
+              "description": "S14::RegisterExtension rejected the ExtensionManifest or S04::ProofBundle.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "ready_for_s14_admission == true and extension_manifest.family == OC-REG-DXP-ADAPTER",
+            "extension_manifest.target_layer >= 1 and S04::VerifyProofBundle(proof_bundle).valid == true"
+          ],
+          "postconditions": [
+            "Invokes S14::RegisterExtension and returns ExtensionRegistrationReceipt + resolved ExtensionBindingRecord"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "ExecuteTenantIngestAndLift",
+          "description": "Runs read-only S11::probe, S11::snapshot, and S11::captureBehavioralBaseline via S14::ResolveActiveExtension, lifts the S10::IRBundle onto workspace.branch_id via S12::liftBundle, and proves bijective accounting via S12::verifyTraceCompleteness.",
+          "capability_required": "OC-CAP-DELIV-PIPELINE-RUN",
+          "input_type": "ExecuteIngestAndLiftInput",
+          "output_type": "TenantLiftReport",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-PIPELINE-RUN capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_TENANT_ISOLATION_VIOLATION",
+              "description": "Attempted ingestion or lifting outside tenant branch or capability scope.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_LIFT_TRACE_INCOMPLETE",
+              "description": "S12::verifyTraceCompleteness failed bijective LiftTraceMap verification.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Adapter is ACTIVE in S14::ResolveActiveExtension(OC-REG-DXP-ADAPTER)",
+            "workspace.tenant_cap_token verifies against workspace.resource_scope"
+          ],
+          "postconditions": [
+            "Produces folded S10::IRBundle, S10::IRBehavioralTraceBundle, S12::LiftResult, and verified LiftTraceMap on tenant branch"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "TriageMigrationConflictsAndQuarantines",
+          "description": "Resolves attested S12::ConflictTicket records via S12::resolveConflictTicket and routes unresolved ESCALATED_HMC conflicts or QuarantinedEffects to customer/HMC review via S21::CreateApprovalRequest and signed S13::ParityWaiver, blocking cutover while unresolved_blockers > 0.",
+          "capability_required": "OC-CAP-DELIV-TRIAGE",
+          "input_type": "TriageConflictsInput",
+          "output_type": "TriageResolutionReport",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-TRIAGE capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_UNRESOLVED_CONFLICTS_OR_QUARANTINE",
+              "description": "Unresolved S12 ConflictTickets or unwaived CRITICAL QuarantinedEffects remain open.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "Every resolved ConflictTicket supplies valid S02::ResolutionAttestation",
+            "Escalated items create S21::ApprovalRequest with proposer_principal_id"
+          ],
+          "postconditions": [
+            "Sets cutover_ready = true iff unresolved_blockers == 0"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        },
+        {
+          "name": "CertifyAndLaunchTenantCutover",
+          "description": "Closes M3 Seam (b): enforces AXIOM-TCB-07 (verifier_principal.id != proposer_principal_id), generates S13::MigrationParityCertificate (PASS or PASS_WITH_WAIVERS), attenuates a CapabilityToken with [OC-CAP-CUTOVER-INIT, OC-CAP-CUTOVER-ADVANCE, OC-CAP-FSM-INSTANCE-CREATE, OC-CAP-FSM-TRANSITION-EXECUTE], independently computes triple expected hashes for all 16 S20::InitializeCutoverInput fields, and drives S20::initializeCutover through canary/CDC/decommission or <1s triggerRollback.",
+          "capability_required": "OC-CAP-DELIV-CUTOVER-LAUNCH",
+          "input_type": "LaunchTenantCutoverInput",
+          "output_type": "TenantCutoverLaunchOutcome",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-CUTOVER-LAUNCH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_PARITY_GATE_FAILED",
+              "description": "S13::generateCertificate returned FAIL or verifier_principal matched proposer_principal_id.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_CUTOVER_CAP_PROVISION_FAILED",
+              "description": "Attenuating 4-action cutover/FSM CapabilityToken failed S01::AttenuateCapability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_UNRESOLVED_CONFLICTS_OR_QUARANTINE",
+              "description": "Cutover launched while unresolved triage blockers remained.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "verifier_principal.id != proposer_principal_id and triage_report.cutover_ready == true",
+            "S13::generateCertificate returns verdict in {PASS, PASS_WITH_WAIVERS}",
+            "Cutover CapabilityToken carries OC-CAP-CUTOVER-INIT, OC-CAP-CUTOVER-ADVANCE, OC-CAP-FSM-INSTANCE-CREATE, and OC-CAP-FSM-TRANSITION-EXECUTE"
+          ],
+          "postconditions": [
+            "Invokes S20::initializeCutover with all 16 required fields and drives S20 shadow/CDC/cohort/rollback/decommission lifecycle"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "effectful-attested"
+        },
+        {
+          "name": "PublishAnonymizedPatternAndTelemetry",
+          "description": "Gates anonymized structural migration lessons through S05::EvaluateSymbolicGate to reject any PII, tenant IDs, source URLs, or credentials, writes procedural memory via S08::WriteMemoryEntry, and emits S21::OutcomeTelemetryEvent for decoupled S26 observation.",
+          "capability_required": "OC-CAP-DELIV-TELEMETRY-PUBLISH",
+          "input_type": "PublishDeliveryTelemetryInput",
+          "output_type": "DeliveryTelemetryOutcome",
+          "errors": [
+            {
+              "code": "E_DELIV_UNAUTHORIZED_CAPABILITY",
+              "description": "Caller lacks OC-CAP-DELIV-TELEMETRY-PUBLISH capability.",
+              "retryable": false
+            },
+            {
+              "code": "E_DELIV_PII_OR_TENANT_LEAK",
+              "description": "S05::EvaluateSymbolicGate detected tenant identifiers, source URLs, PII, or credentials in anonymized lesson.",
+              "retryable": false
+            }
+          ],
+          "preconditions": [
+            "S05::EvaluateSymbolicGate confirms zero PII, zero tenant_id, and zero source_locator leakage",
+            "S08::WriteMemoryEntry stores PROCEDURAL memory with pii_scrubbed_attestation_digest"
+          ],
+          "postconditions": [
+            "Emits anonymized S21::OutcomeTelemetryEvent without exposing tenant-private payloads"
+          ],
+          "idempotency": "idempotent-with-key",
+          "determinism": "deterministic-given-tx-snapshot"
+        }
+      ],
+      "types": {
+        "DeliveryPhase": {
+          "kind": "enum",
+          "description": "Lifecycle phases of a tenant migration delivery engagement.",
+          "variants": [
+            "WORKSPACE_PROVISIONED",
+            "ADAPTER_ADMITTED",
+            "INGESTED_AND_LIFTED",
+            "TRIAGED",
+            "CUTOVER_ACTIVE",
+            "DECOMMISSIONED",
+            "ROLLED_BACK"
+          ]
+        },
+        "TenantIsolationMode": {
+          "kind": "enum",
+          "description": "Tenant graph and capability boundary enforcement mode.",
+          "variants": [
+            "CRYPTOGRAPHIC_TENANT_PREFIX",
+            "DEDICATED_LATTICE_SUBTREE"
+          ]
+        },
+        "TenantMigrationWorkspace": {
+          "kind": "struct",
+          "description": "Cryptographically isolated workspace bound to a tenant speculative branch and attenuated CapabilityToken.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "tenant_id": { "type": "string", "required": true },
+            "isolation_mode": { "type": "TenantIsolationMode", "required": true },
+            "branch": { "type": "S02::SpeculativeBranch", "required": true },
+            "resource_scope": { "type": "S01::ResourceScopeDescriptor", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "tenant_cap_token": { "type": "S01::CapabilityToken", "required": true },
+            "phase": { "type": "DeliveryPhase", "required": true }
+          }
+        },
+        "ProvisionTenantWorkspaceInput": {
+          "kind": "struct",
+          "description": "Input payload for ProvisionTenantMigrationWorkspace.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "tenant_id": { "type": "string", "required": true },
+            "isolation_mode": { "type": "TenantIsolationMode", "required": true },
+            "lattice_scope": { "type": "S01::LatticeScopeDescriptor", "required": true },
+            "resource_scope": { "type": "S01::ResourceScopeDescriptor", "required": true },
+            "parent_cap_chain": { "type": "S01::CapabilityToken[]", "required": true },
+            "delegate_principal": { "type": "S01::PrincipalId", "required": true },
+            "issuer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "AdmitSourceAdapterInput": {
+          "kind": "struct",
+          "description": "Input payload for AdmitSourceAdapterForDelivery closing M3 Seam (a) into S14::RegisterExtensionInput.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "descriptor": { "type": "S11::DXPAdapterRegistrationDescriptor", "required": true },
+            "conformance_report_digest": { "type": "S10::IRDigest", "required": true },
+            "extension_manifest": { "type": "S14::ExtensionManifest", "required": true },
+            "ready_for_s14_admission": { "type": "boolean", "required": true },
+            "proof_bundle": { "type": "S04::ProofBundle", "required": true },
+            "required_proof_kinds": { "type": "S01::ProofKind[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "cap_token_chain": { "type": "S01::CapabilityToken[]", "required": true }
+          }
+        },
+        "AdapterAdmissionOutcome": {
+          "kind": "struct",
+          "description": "Result of admitting a zero-privilege equal-class DXP adapter through S14::RegisterExtension.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "registration_receipt": { "type": "S14::ExtensionRegistrationReceipt", "required": true },
+            "active_binding": { "type": "S14::ExtensionBindingRecord", "required": true }
+          }
+        },
+        "ExecuteIngestAndLiftInput": {
+          "kind": "struct",
+          "description": "Input payload for ExecuteTenantIngestAndLift.",
+          "fields": {
+            "workspace": { "type": "TenantMigrationWorkspace", "required": true },
+            "adapter_family": { "type": "S14::ExtensionFamily", "required": true },
+            "adapter_extension_id": { "type": "string", "required": true },
+            "connection": { "type": "S11::ConnectionSpec", "required": true },
+            "scope_filter": { "type": "S11::ScopeFilter", "required": true },
+            "route_probes": { "type": "S11::RouteProbeSet", "required": true },
+            "lift_policy": { "type": "S12::LiftPolicy", "required": true },
+            "brlc_policy": { "type": "S12::BRLCInferencePolicy", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "TenantLiftReport": {
+          "kind": "struct",
+          "description": "Verified ingestion and semantic lifting output for a tenant workspace.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "ir_bundle": { "type": "S10::IRBundle", "required": true },
+            "behavioral_baseline": { "type": "S10::IRBehavioralTraceBundle", "required": true },
+            "lift_result": { "type": "S12::LiftResult", "required": true },
+            "trace_completeness_verified": { "type": "boolean", "required": true }
+          }
+        },
+        "TriageConflictsInput": {
+          "kind": "struct",
+          "description": "Input payload for TriageMigrationConflictsAndQuarantines.",
+          "fields": {
+            "workspace": { "type": "TenantMigrationWorkspace", "required": true },
+            "conflict_tickets": { "type": "S12::ConflictTicket[]", "required": true },
+            "quarantined_effects": { "type": "S12::QuarantinedEffect[]", "required": true },
+            "resolution_attestations": { "type": "S02::ResolutionAttestation[]", "required": true },
+            "parity_waivers": { "type": "S13::ParityWaiver[]", "required": true },
+            "approval_inputs": { "type": "S21::CreateApprovalRequestInput[]", "required": true }
+          }
+        },
+        "TriageResolutionReport": {
+          "kind": "struct",
+          "description": "Output summarizing resolved conflicts, escalated HMC ApprovalRequests, and cutover readiness.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "resolved_count": { "type": "uint32", "required": true },
+            "escalated_requests": { "type": "S21::ApprovalRequest[]", "required": true },
+            "unresolved_blockers": { "type": "uint32", "required": true },
+            "cutover_ready": { "type": "boolean", "required": true }
+          }
+        },
+        "LaunchTenantCutoverInput": {
+          "kind": "struct",
+          "description": "Input payload for CertifyAndLaunchTenantCutover closing M3 Seam (b) into S20::InitializeCutoverInput.",
+          "fields": {
+            "workspace": { "type": "TenantMigrationWorkspace", "required": true },
+            "triage_report": { "type": "TriageResolutionReport", "required": true },
+            "generate_cert_input": { "type": "S13::GenerateCertificateInput", "required": true },
+            "proposer_principal_id": { "type": "string", "required": true },
+            "verifier_principal": { "type": "S01::PrincipalId", "required": true },
+            "route_table": { "type": "S10::IRRouteTable", "required": true },
+            "cohort_plan": { "type": "S20::CutoverCohortPlan", "required": true },
+            "dual_origin_ready": { "type": "boolean", "required": true },
+            "committed_merkle_roots": { "type": "S01::ContentDigest[]", "required": true },
+            "trusted_verifiers": { "type": "S01::TrustedVerifierRegistry", "required": true },
+            "root_key_set": { "type": "S01::RootKeySet", "required": true },
+            "revocation_frontier": { "type": "S01::RevocationFrontier", "required": true },
+            "issuer_signature": { "type": "S01::SignatureEnvelope", "required": true },
+            "now_tx": { "type": "uint64", "required": true },
+            "now_utc_ms": { "type": "uint64", "required": true },
+            "eval_time_ns": { "type": "int64", "required": true }
+          }
+        },
+        "TenantCutoverLaunchOutcome": {
+          "kind": "struct",
+          "description": "Parity certificate, provisioned 4-action CapabilityToken digest, and S20 CutoverSessionState.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "parity_certificate": { "type": "S13::MigrationParityCertificate", "required": true },
+            "provisioned_cutover_actions": { "type": "string[]", "required": true },
+            "cutover_cap_token_digest": { "type": "S01::ContentDigest", "required": true },
+            "cutover_session": { "type": "S20::CutoverSessionState", "required": true }
+          }
+        },
+        "PublishDeliveryTelemetryInput": {
+          "kind": "struct",
+          "description": "Input payload for PublishAnonymizedPatternAndTelemetry.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "pii_gate_input": { "type": "S05::SymbolicGateInput", "required": true },
+            "memory_write": { "type": "S08::WriteMemoryEntryRequest", "required": true },
+            "telemetry_input": { "type": "S21::EmitOutcomeTelemetryInput", "required": true }
+          }
+        },
+        "DeliveryTelemetryOutcome": {
+          "kind": "struct",
+          "description": "Confirmed anonymized S08 procedural memory write and emitted S21::OutcomeTelemetryEvent.",
+          "fields": {
+            "engagement_id": { "type": "string", "required": true },
+            "memory_write_result": { "type": "S08::WriteMemoryEntryResult", "required": true },
+            "telemetry_event": { "type": "S21::OutcomeTelemetryEvent", "required": true }
+          }
+        }
+      },
+      "events": [
+        {
+          "event_id": "OC-EVT-DELIV-WORKSPACE-PROVISIONED",
+          "name": "TenantMigrationWorkspaceProvisioned",
+          "payload_type": "TenantMigrationWorkspace",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when an isolated tenant branch and attenuated CapabilityToken are provisioned."
+        },
+        {
+          "event_id": "OC-EVT-DELIV-ADAPTER-ADMITTED",
+          "name": "DeliveryAdapterAdmitted",
+          "payload_type": "AdapterAdmissionOutcome",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when S14::RegisterExtension admits a zero-privilege DXP adapter for delivery."
+        },
+        {
+          "event_id": "OC-EVT-DELIV-PIPELINE-LIFTED",
+          "name": "TenantPipelineLifted",
+          "payload_type": "TenantLiftReport",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when read-only snapshot, baseline capture, and lossless LiftTraceMap verification complete."
+        },
+        {
+          "event_id": "OC-EVT-DELIV-CONFLICT-ESCALATED",
+          "name": "DeliveryConflictEscalated",
+          "payload_type": "TriageResolutionReport",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when conflict or QuarantinedEffect triage escalates unresolved blockers to HMC."
+        },
+        {
+          "event_id": "OC-EVT-DELIV-CUTOVER-LAUNCHED",
+          "name": "TenantCutoverLaunched",
+          "payload_type": "TenantCutoverLaunchOutcome",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when parity certification and 4-action cutover token provisioning launch S20::initializeCutover."
+        },
+        {
+          "event_id": "OC-EVT-DELIV-OUTCOME-PUBLISHED",
+          "name": "DeliveryOutcomePublished",
+          "payload_type": "DeliveryTelemetryOutcome",
+          "emission_guarantee": "exactly-once-ledger",
+          "description": "Emitted when zero-PII anonymized lessons and S21::OutcomeTelemetryEvent are published."
+        }
+      ],
+      "invariants": [
+        "INV-DELIV-001",
+        "INV-DELIV-002",
+        "INV-DELIV-003",
+        "INV-DELIV-004",
+        "INV-DELIV-005",
+        "INV-DELIV-006",
+        "INV-DELIV-007"
+      ],
+      "evolution_rules": {
+        "additive_only": true,
+        "unknown_preservation": true,
+        "min_compatible_major": 1,
+        "codec_required_on_major": true,
+        "breaking_change_gate": "major-epoch-codec-verified"
+      }
+    }
+  ]
+}
