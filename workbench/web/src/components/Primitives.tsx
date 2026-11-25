@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 
 export type StatusTone = 'nominal' | 'caution' | 'critical' | 'info' | 'neutral';
 
@@ -138,21 +138,20 @@ export function DigestBadge({
 }
 
 export interface ViewHeaderProps {
-  index: string;
-  category: string;
+  index?: string;
+  category?: string;
   title: string;
   description: string;
   right?: ReactNode;
 }
 
-export function ViewHeader({ index, category, title, description, right }: ViewHeaderProps) {
+export function ViewHeader({ title, description, right }: ViewHeaderProps) {
   return (
     <header className="oc-view-header">
       <div style={{ minWidth: 0, flex: '1 1 420px' }}>
-        <div className="oc-view-eyebrow">
-          SURFACE {index} · {category}
-        </div>
-        <h1 className="oc-view-title">{title}</h1>
+        <h1 className="oc-view-title" style={{ marginTop: 0 }}>
+          {title}
+        </h1>
         <p className="oc-view-desc">{description}</p>
       </div>
       {right ? (
@@ -161,6 +160,69 @@ export function ViewHeader({ index, category, title, description, right }: ViewH
         </div>
       ) : null}
     </header>
+  );
+}
+
+export interface DisclosureProps {
+  label: string;
+  summary?: string;
+  badge?: ReactNode;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
+  children: ReactNode;
+}
+
+export function Disclosure({
+  label,
+  summary,
+  badge,
+  defaultOpen = false,
+  open: controlledOpen,
+  onToggle,
+  children,
+}: DisclosureProps) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const isOpen = isControlled ? controlledOpen : internalOpen;
+
+  const handleToggle = () => {
+    const next = !isOpen;
+    if (!isControlled) {
+      setInternalOpen(next);
+    }
+    onToggle?.(next);
+  };
+
+  return (
+    <section className="oc-disclosure">
+      <button
+        type="button"
+        className="oc-disclosure-trigger"
+        aria-expanded={isOpen}
+        onClick={handleToggle}
+      >
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+            {label}
+          </span>
+          {summary ? (
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {summary}
+            </span>
+          ) : null}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {badge}
+          {isOpen ? (
+            <ChevronUp size={14} style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown size={14} style={{ color: 'var(--text-muted)' }} />
+          )}
+        </div>
+      </button>
+      {isOpen ? <div className="oc-disclosure-body">{children}</div> : null}
+    </section>
   );
 }
 

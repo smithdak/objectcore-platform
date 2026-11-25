@@ -1,8 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, Lock, ShieldCheck, Terminal } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  Layers,
+  Lock,
+  ShieldCheck,
+  Terminal,
+} from 'lucide-react';
 import { testEnvelope, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot, WorkbenchViewId } from '../../api/types.js';
-import { DigestBadge, PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
+import { DigestBadge, Disclosure, PanelCard, StatusPill, ViewHeader } from '../../components/Primitives.js';
 import { TopologySvgMap } from './TopologySvgMap.js';
 
 export interface CommandOverviewViewProps {
@@ -38,13 +47,43 @@ const GENESIS_STAGES = [
   },
 ] as const;
 
+const WORKFLOW_CARDS = [
+  {
+    view: 'mission-control' as const,
+    title: 'Approvals',
+    desc: 'Review impact, collect human sign-off, or freeze AI.',
+    icon: ShieldCheck,
+    accent: '#F59E0B',
+  },
+  {
+    view: 'dual-surface' as const,
+    title: 'Web + AI',
+    desc: 'Edit once; keep your website and AI feeds synced.',
+    icon: Layers,
+    accent: '#3B82F6',
+  },
+  {
+    view: 'migration' as const,
+    title: 'Migrations',
+    desc: 'Import a legacy CMS safely with instant rollback.',
+    icon: ArrowLeftRight,
+    accent: '#10B981',
+  },
+  {
+    view: 'company' as const,
+    title: 'AI Teams',
+    desc: 'Run 4 autonomous teams behind a locked security wall.',
+    icon: Bot,
+    accent: '#93C5FD',
+  },
+] as const;
+
 export function CommandOverviewView({
   snapshot,
   onSnapshotUpdate,
   onNavigate,
 }: CommandOverviewViewProps) {
   const [selectedSubsystemId, setSelectedSubsystemId] = useState<string>('S01');
-  const [showTechnicalBoot, setShowTechnicalBoot] = useState(false);
   const [verifyingEnvelope, setVerifyingEnvelope] = useState(false);
   const [envelopeVerdict, setEnvelopeVerdict] = useState<{
     ok: boolean;
@@ -93,6 +132,9 @@ export function CommandOverviewView({
     [snapshot.role_capabilities],
   );
 
+  const onlineCount = snapshot.subsystems.filter((s) => s.status !== 'FROZEN').length;
+  const totalCount = snapshot.subsystems.length;
+
   const handleVerifyBootEnvelope = async () => {
     setVerifyingEnvelope(true);
     setEnvelopeVerdict(null);
@@ -129,180 +171,164 @@ export function CommandOverviewView({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <ViewHeader
-        index="01"
-        category="START HERE · PLATFORM OVERVIEW"
-        title="Welcome to ObjectCore"
-        description="One unified platform where humans and AI agents run your website, migrations, and operations — protected by an unbreakable core security layer."
+        title="ObjectCore"
+        description="One source of truth for human websites, AI agents, and safe autonomous operations."
         right={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <DigestBadge label="CORE" digest={snapshot.tcb_root_anchor_hex} head={6} tail={6} />
-            <StatusPill
-              status={snapshot.booted ? 'SYSTEM LIVE' : 'INITIALIZING'}
-              tone={snapshot.booted ? 'nominal' : 'caution'}
-              dot
-              pulse={snapshot.booted}
-            />
-          </div>
+          <StatusPill
+            status={snapshot.booted ? 'Live · Core Locked' : 'Initializing'}
+            tone={snapshot.booted ? 'nominal' : 'caution'}
+            dot
+            pulse={snapshot.booted}
+          />
         }
       />
 
-      {/* 4 Guided Workflow Doorways */}
-      <div className="oc-mission-grid" aria-label="Try ObjectCore Live">
-        {(
-          [
-            {
-              view: 'mission-control' as const,
-              step: 'WORKFLOW 1',
-              title: 'Govern an AI Change',
-              desc: 'Review blast impact, collect 2 human approvals, and test the emergency kill switch.',
-            },
-            {
-              view: 'dual-surface' as const,
-              step: 'WORKFLOW 2',
-              title: 'Preview Human Web + AI',
-              desc: 'Switch languages and watch one source update both a live website and AI feeds.',
-            },
-            {
-              view: 'migration' as const,
-              step: 'WORKFLOW 3',
-              title: 'Migrate a Legacy CMS',
-              desc: 'Safely import a Sitecore or Umbraco site and test sub-second traffic rollback.',
-            },
-            {
-              view: 'company' as const,
-              step: 'WORKFLOW 4',
-              title: 'Test the AI Security Wall',
-              desc: 'Run 4 autonomous teams and try to trick an AI into rewriting core security rules.',
-            },
-          ] as const
-        ).map((card) => (
-          <button
-            key={card.view}
-            type="button"
-            className="oc-mission-card"
-            onClick={() => onNavigate?.(card.view)}
-          >
-            <div>
+      {/* 4 Crisp Workflow Doorway Cards */}
+      <div className="oc-mission-grid" aria-label="Primary Workflows">
+        {WORKFLOW_CARDS.map((card) => {
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.view}
+              type="button"
+              className="oc-mission-card"
+              onClick={() => onNavigate?.(card.view)}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Icon size={15} style={{ color: card.accent, flexShrink: 0 }} />
+                  <span
+                    className="oc-heading"
+                    style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}
+                  >
+                    {card.title}
+                  </span>
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45, marginTop: 8 }}>
+                  {card.desc}
+                </p>
+              </div>
               <div
                 className="oc-mono"
-                style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: '#93c5fd',
+                  marginTop: 4,
+                }}
               >
-                {card.step}
+                <span>Open</span>
+                <ArrowRight size={12} />
               </div>
-              <div
-                className="oc-heading"
-                style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}
-              >
-                {card.title}
-              </div>
-              <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45, marginTop: 5 }}>
-                {card.desc}
-              </p>
-            </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Calm Single-Row Platform Summary */}
+      <div className="oc-stat-strip">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--text-primary)' }}>
+            <span className="oc-live-dot" aria-hidden="true" />
+            <strong>
+              {onlineCount}/{totalCount}
+            </strong>{' '}
+            Modules Online
+          </span>
+          <span style={{ color: 'var(--border-strong)' }}>·</span>
+          <span>
+            <strong style={{ color: 'var(--text-primary)' }}>4</strong> AI Teams Active
+          </span>
+          <span style={{ color: 'var(--border-strong)' }}>·</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--status-nominal)' }}>
+            <Lock size={12} />
+            Core Security Locked
+          </span>
+        </div>
+        <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          Autonomy {snapshot.autonomy_tier} · Region {snapshot.coord.region}
+        </span>
+      </div>
+
+      {/* Disclosure 1: Architecture Map */}
+      <Disclosure
+        label={`Architecture Map (${totalCount} Modules)`}
+        summary="Interactive L0–L4 dependency graph & module inspector"
+      >
+        <TopologySvgMap
+          subsystems={snapshot.subsystems}
+          selectedSubsystemId={selectedSubsystemId}
+          onSelectSubsystem={setSelectedSubsystemId}
+        />
+      </Disclosure>
+
+      {/* Disclosure 2: Startup Checks & AI Division Keys */}
+      <Disclosure
+        label="Startup Checks & AI Division Keys"
+        summary="4/4 boot checks passed · Core Security blocked for all AI keys"
+        badge={
+          <StatusPill
+            status={allL0Excluded ? '4/4 Passed' : 'Warning'}
+            tone={allL0Excluded ? 'nominal' : 'critical'}
+            dot
+          />
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Verify a live signed AI action key or inspect startup stages and team permissions below.
+            </span>
+            <button
+              type="button"
+              className="oc-btn oc-btn--sm oc-btn--primary"
+              onClick={handleVerifyBootEnvelope}
+              disabled={verifyingEnvelope}
+            >
+              <ShieldCheck size={13} />
+              <span>{verifyingEnvelope ? 'Verifying…' : 'Verify Signed Agent Key'}</span>
+            </button>
+          </div>
+
+          {envelopeVerdict ? (
             <div
               className="oc-mono"
               style={{
-                display: 'inline-flex',
+                padding: '9px 12px',
+                borderRadius: 'var(--radius-xs)',
+                border: `1px solid ${
+                  envelopeVerdict.ok
+                    ? 'var(--status-nominal-border)'
+                    : 'var(--status-critical-border)'
+                }`,
+                backgroundColor: envelopeVerdict.ok
+                  ? 'var(--status-nominal-dim)'
+                  : 'var(--status-critical-dim)',
+                color: envelopeVerdict.ok ? 'var(--status-nominal)' : 'var(--status-critical)',
+                fontSize: 11.5,
+                display: 'flex',
                 alignItems: 'center',
-                gap: 5,
-                fontSize: 11,
-                fontWeight: 600,
-                color: '#93c5fd',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
               }}
             >
-              <span>Open workflow</span>
-              <ArrowRight size={12} />
+              <span>
+                <strong>{envelopeVerdict.ok ? 'ADMITTED' : envelopeVerdict.code ?? 'REJECTED'}</strong>
+                {' — '}
+                {envelopeVerdict.message}
+              </span>
+              {envelopeVerdict.digestHex ? (
+                <DigestBadge label="ENVELOPE" digest={envelopeVerdict.digestHex} head={6} tail={4} />
+              ) : null}
             </div>
-          </button>
-        ))}
-      </div>
-
-      {/* Center: Interactive Platform Architecture Map */}
-      <TopologySvgMap
-        subsystems={snapshot.subsystems}
-        selectedSubsystemId={selectedSubsystemId}
-        onSelectSubsystem={setSelectedSubsystemId}
-      />
-
-      {/* Progressive Disclosure: Startup Checks & Agent Security Permissions */}
-      <div className="oc-disclosure-bar">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 360px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="oc-heading" style={{ fontSize: 13.5, fontWeight: 600 }}>
-              Startup Checks &amp; AI Team Permissions
-            </span>
-            <StatusPill
-              status={allL0Excluded ? 'CORE LOCKED · 4/4 CHECKS PASSED' : 'SECURITY WARNING'}
-              tone={allL0Excluded ? 'nominal' : 'critical'}
-              dot
-            />
-          </div>
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            All 4 autonomous AI division keys are cryptographically blocked from writing to Core Security.
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="oc-btn oc-btn--sm oc-btn--primary"
-            onClick={handleVerifyBootEnvelope}
-            disabled={verifyingEnvelope}
-          >
-            <ShieldCheck size={13} />
-            <span>{verifyingEnvelope ? 'Verifying…' : 'Verify Signed Agent Key'}</span>
-          </button>
-          <button
-            type="button"
-            className="oc-btn oc-btn--sm"
-            onClick={() => setShowTechnicalBoot((prev) => !prev)}
-            aria-expanded={showTechnicalBoot}
-          >
-            {showTechnicalBoot ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            <span>{showTechnicalBoot ? 'Hide Technical Details' : 'Inspect Startup & Role Matrix'}</span>
-          </button>
-        </div>
-      </div>
-
-      {envelopeVerdict ? (
-        <div
-          className="oc-mono"
-          style={{
-            padding: '9px 12px',
-            borderRadius: 'var(--radius-xs)',
-            border: `1px solid ${
-              envelopeVerdict.ok
-                ? 'var(--status-nominal-border)'
-                : 'var(--status-critical-border)'
-            }`,
-            backgroundColor: envelopeVerdict.ok
-              ? 'var(--status-nominal-dim)'
-              : 'var(--status-critical-dim)',
-            color: envelopeVerdict.ok ? 'var(--status-nominal)' : 'var(--status-critical)',
-            fontSize: 11.5,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>
-            <strong>{envelopeVerdict.ok ? 'ADMITTED' : envelopeVerdict.code ?? 'REJECTED'}</strong>
-            {' — '}
-            {envelopeVerdict.message}
-          </span>
-          {envelopeVerdict.digestHex ? (
-            <DigestBadge label="ENVELOPE" digest={envelopeVerdict.digestHex} head={6} tail={4} />
           ) : null}
-        </div>
-      ) : null}
 
-      {showTechnicalBoot ? (
-        <>
-          {/* Day-1 4-Stage GenesisBootSequence Stepper */}
           <PanelCard
             title="Day-1 Startup Verification (4 Stages)"
             subtitle={`Boot ID: ${snapshot.genesis_id} · Epoch ${snapshot.frontier_epoch} · TX #${snapshot.tx_counter}`}
@@ -323,7 +349,6 @@ export function CommandOverviewView({
                   <div
                     key={stage.id}
                     style={{
-                      position: 'relative',
                       padding: '10px 12px',
                       backgroundColor: isCurrent ? 'rgba(16, 185, 129, 0.06)' : 'var(--bg-inset)',
                       border: `1px solid ${
@@ -340,65 +365,21 @@ export function CommandOverviewView({
                       minWidth: 0,
                     }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                      }}
-                    >
-                      <span
-                        className="oc-mono"
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: '0.06em',
-                          color: isComplete ? 'var(--status-nominal)' : 'var(--text-muted)',
-                        }}
-                      >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span className="oc-mono" style={{ fontSize: 10, fontWeight: 700, color: isComplete ? 'var(--status-nominal)' : 'var(--text-muted)' }}>
                         STAGE {stage.index}
                       </span>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: 10,
-                          color: isComplete ? 'var(--status-nominal)' : 'var(--text-muted)',
-                        }}
-                      >
+                      <span className="oc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: isComplete ? 'var(--status-nominal)' : 'var(--text-muted)' }}>
                         <CheckCircle2 size={12} />
                         {isCurrent ? 'ACTIVE' : isComplete ? 'VERIFIED' : 'PENDING'}
                       </span>
                     </div>
-
-                    <div
-                      className="oc-mono"
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        color: 'var(--text-primary)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                      title={stage.label}
-                    >
+                    <div className="oc-mono" style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={stage.label}>
                       {stage.label}
                     </div>
-
-                    <div
-                      style={{
-                        fontSize: 11,
-                        color: 'var(--text-secondary)',
-                        lineHeight: 1.35,
-                      }}
-                    >
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.35 }}>
                       {stage.subtitle}
                     </div>
-
                     <div style={{ marginTop: 'auto', paddingTop: 2 }}>
                       <DigestBadge label="BLAKE3" digest={digest} head={6} tail={4} />
                     </div>
@@ -408,134 +389,90 @@ export function CommandOverviewView({
             </div>
           </PanelCard>
 
-          {/* Minted Least-Privilege Company Role Capabilities Table */}
           <PanelCard
             title="AI Division Keys & Core Security Boundary (S22 / S01)"
-            subtitle="Each AI team receives a scoped key that is cryptographically barred from Core Security modifications"
+            subtitle="Each AI team receives a scoped key barred from Core Security modifications"
           >
             <div className="oc-table-wrap">
-          <table className="oc-table">
-            <thead>
-              <tr>
-                <th style={{ padding: '8px 7px' }}>Company Role</th>
-                <th style={{ padding: '8px 7px' }}>Token &amp; Digest</th>
-                <th style={{ padding: '8px 7px' }}>Minted Scoped Actions</th>
-                <th style={{ padding: '8px 7px' }}>L0 TCB Gate</th>
-                <th style={{ padding: '8px 7px' }}>S07 Session ID</th>
-                <th style={{ padding: '8px 7px' }}>Protocol</th>
-              </tr>
-            </thead>
-            <tbody>
-              {snapshot.role_capabilities.map((cap) => (
-                <tr key={cap.role}>
-                  <td style={{ whiteSpace: 'nowrap', padding: '7px 7px' }}>
-                    <div
-                      className="oc-mono"
-                      style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 10.5 }}
-                    >
-                      {cap.role}
-                    </div>
-                  </td>
-                  <td style={{ padding: '7px 7px' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <span
-                        className="oc-mono"
-                        title={cap.token_id}
-                        style={{
-                          fontSize: 10.5,
-                          color: 'var(--text-secondary)',
-                          maxWidth: 145,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {cap.token_id}
-                      </span>
-                      <div>
-                        <DigestBadge digest={cap.token_digest_hex} head={6} tail={4} />
-                      </div>
-                    </div>
-                  </td>
-                  <td style={{ padding: '7px 7px' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, maxWidth: 270 }}>
-                      {cap.actions.map((act) => (
-                        <span
-                          key={act}
-                          title={act}
-                          className="oc-mono"
-                          style={{
-                            padding: '2px 5px',
-                            borderRadius: 2,
-                            backgroundColor: 'var(--bg-inset)',
-                            border: '1px solid var(--border-hairline)',
-                            fontSize: 9.5,
-                            color: 'var(--text-secondary)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {act.replace(/^OC-CAP-/, '')}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td style={{ padding: '7px 8px', whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <StatusPill
-                        status={
-                          cap.forbidden_l0_excluded
-                            ? 'L0 EXCLUDED'
-                            : 'FORBIDDEN CAP PRESENT'
-                        }
-                        tone={cap.forbidden_l0_excluded ? 'nominal' : 'critical'}
-                        dot
-                      />
-                      <span
-                        className="oc-mono"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontSize: 9.5,
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        <Lock size={9.5} />
-                        ADMIT-L0 / ROTATE-ROOT
-                      </span>
-                    </div>
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap', padding: '7px 8px' }}>
-                    <div
-                      className="oc-mono"
-                      title={cap.session_id || '—'}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontSize: 11,
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      <Terminal size={11} style={{ color: 'var(--status-info)', flexShrink: 0 }} />
-                      <span>
-                        {cap.session_id && cap.session_id.length > 16
-                          ? `${cap.session_id.slice(0, 8)}…${cap.session_id.slice(-4)}`
-                          : cap.session_id || '—'}
-                      </span>
-                    </div>
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap', padding: '7px 8px' }}>
-                    <StatusPill status={cap.protocol_family} tone="info" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              <table className="oc-table">
+                <thead>
+                  <tr>
+                    <th style={{ padding: '8px 7px' }}>Company Role</th>
+                    <th style={{ padding: '8px 7px' }}>Token &amp; Digest</th>
+                    <th style={{ padding: '8px 7px' }}>Minted Scoped Actions</th>
+                    <th style={{ padding: '8px 7px' }}>L0 TCB Gate</th>
+                    <th style={{ padding: '8px 7px' }}>S07 Session ID</th>
+                    <th style={{ padding: '8px 7px' }}>Protocol</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.role_capabilities.map((cap) => (
+                    <tr key={cap.role}>
+                      <td style={{ whiteSpace: 'nowrap', padding: '7px 7px' }}>
+                        <div className="oc-mono" style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 10.5 }}>
+                          {cap.role}
+                        </div>
+                      </td>
+                      <td style={{ padding: '7px 7px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span className="oc-mono" title={cap.token_id} style={{ fontSize: 10.5, color: 'var(--text-secondary)', maxWidth: 145, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {cap.token_id}
+                          </span>
+                          <div>
+                            <DigestBadge digest={cap.token_digest_hex} head={6} tail={4} />
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ padding: '7px 7px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, maxWidth: 270 }}>
+                          {cap.actions.map((act) => (
+                            <span
+                              key={act}
+                              title={act}
+                              className="oc-mono"
+                              style={{
+                                padding: '2px 5px',
+                                borderRadius: 2,
+                                backgroundColor: 'var(--bg-inset)',
+                                border: '1px solid var(--border-hairline)',
+                                fontSize: 9.5,
+                                color: 'var(--text-secondary)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {act.replace(/^OC-CAP-/, '')}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td style={{ padding: '7px 8px', whiteSpace: 'nowrap' }}>
+                        <StatusPill
+                          status={cap.forbidden_l0_excluded ? 'L0 EXCLUDED' : 'FORBIDDEN CAP PRESENT'}
+                          tone={cap.forbidden_l0_excluded ? 'nominal' : 'critical'}
+                          dot
+                        />
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', padding: '7px 8px' }}>
+                        <div className="oc-mono" title={cap.session_id || '—'} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-primary)' }}>
+                          <Terminal size={11} style={{ color: 'var(--status-info)', flexShrink: 0 }} />
+                          <span>
+                            {cap.session_id && cap.session_id.length > 16
+                              ? `${cap.session_id.slice(0, 8)}…${cap.session_id.slice(-4)}`
+                              : cap.session_id || '—'}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', padding: '7px 8px' }}>
+                        <StatusPill status={cap.protocol_family} tone="info" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </PanelCard>
-        </>
-      ) : null}
+        </div>
+      </Disclosure>
     </div>
   );
 }

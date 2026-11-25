@@ -69,45 +69,24 @@ export function AuditLedgerDrawer({
             {expanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             <span className="oc-live-dot" aria-hidden="true" />
             <Terminal size={12} style={{ color: 'var(--text-muted)' }} />
-            <span>Activity &amp; Proof Log</span>
+            <span>Activity Log</span>
           </button>
 
-          <span className="oc-pill oc-pill--neutral">{events.length} EVENTS</span>
+          <span className="oc-pill oc-pill--neutral">{events.length}</span>
 
           {latestEvent ? (
-            <div
+            <span
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                minWidth: 0,
+                fontSize: 11.5,
+                color: 'var(--text-secondary)',
+                whiteSpace: 'nowrap',
                 overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
+              title={`${latestEvent.event_id}: ${latestEvent.summary}`}
             >
-              <StatusPill
-                status={latestEvent.event_id}
-                tone={
-                  latestEvent.event_id.includes('TRIPPED') ||
-                  latestEvent.event_id.includes('VETO') ||
-                  latestEvent.event_id.includes('REJECTED')
-                    ? 'critical'
-                    : latestEvent.guarantee === 'exactly-once-ledger'
-                      ? 'nominal'
-                      : 'info'
-                }
-              />
-              <span
-                style={{
-                  fontSize: 11.5,
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {latestEvent.summary}
-              </span>
-            </div>
+              {latestEvent.summary}
+            </span>
           ) : null}
         </div>
 
@@ -144,7 +123,7 @@ export function AuditLedgerDrawer({
               className="oc-btn oc-btn--xs oc-btn--ghost"
               onClick={() => setExpanded(true)}
             >
-              View Log
+              Open
             </button>
           )}
         </div>

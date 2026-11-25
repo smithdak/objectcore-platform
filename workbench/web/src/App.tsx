@@ -45,7 +45,6 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [sseState, setSseState] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
-  const [showSpecs, setShowSpecs] = useState(false);
   const [alert, setAlert] = useState<OperatorAlert | null>(null);
   const workspaceRef = useRef<HTMLElement | null>(null);
 
@@ -267,8 +266,6 @@ export function App() {
         onTripBreaker={handleTripBreaker}
         onResetBreaker={handleResetBreaker}
         onNavigate={setActiveView}
-        showSpecs={showSpecs}
-        onToggleSpecs={() => setShowSpecs((prev) => !prev)}
         busy={busy}
       />
 

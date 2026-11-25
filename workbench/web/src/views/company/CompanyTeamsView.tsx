@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { runCompanyAction, WorkbenchApiError } from '../../api/client.js';
 import type { WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, StatusPill, ViewHeader } from '../../components/Primitives.js';
+import { DigestBadge, Disclosure, StatusPill, ViewHeader } from '../../components/Primitives.js';
 
 export interface CompanyTeamsViewProps {
   snapshot: WorkbenchSnapshot;
@@ -56,7 +56,7 @@ export function CompanyTeamsView({
       } else {
         setActionError({
           code: 'E_COMPANY_ACTION_FAILED',
-          message: err instanceof Error ? err.message : 'Failed to execute company action',
+          message: err instanceof Error ? err.message : 'Failed to execute team action',
         });
       }
     } finally {
@@ -68,63 +68,45 @@ export function CompanyTeamsView({
   const l2Promo = self_improvement.last_l2_promotion;
   const isVetoed = self_improvement.loop_stage === 'L0_BOUNDARY_VETOED';
   const isL2Promoted = self_improvement.loop_stage === 'BOUNDED_L2_PROMOTED';
+  const growthCoord = growth.target_coord ?? snapshot.coord;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <ViewHeader
-        index="05"
-        category="AI COMPANY DIVISIONS"
         title="AI Company Divisions"
-        description="Watch four specialized AI teams execute engineering, growth, client delivery, and self-improvement workflows — bounded by hard core security rules."
+        description="Four autonomous AI teams operating under strict cryptographic security boundaries."
         right={
-          <div
-            className="oc-mono"
-            style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11 }}
-          >
-            <StatusPill
-              status={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'FROZEN' : 'SUBSTRATE LIVE'}
-              tone={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'critical' : 'nominal'}
-              dot
-            />
-            <span
-              style={{
-                padding: '3px 8px',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px solid var(--border-hairline)',
-                backgroundColor: 'var(--bg-inset)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              ROLES BOUND: <strong style={{ color: 'var(--text-primary)' }}>{snapshot.role_capabilities.length}</strong>
-            </span>
-            <DigestBadge label="TCB" digest={snapshot.tcb_root_anchor_hex} head={6} tail={4} />
-          </div>
+          <StatusPill
+            status={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'Frozen (A0)' : '4 Teams Live'}
+            tone={snapshot.breaker_state === 'TRIPPED_FROZEN' ? 'critical' : 'nominal'}
+            dot
+          />
         }
       />
 
       {actionError ? (
-        <section className="oc-card" aria-label="Company Action Error">
-          <div
-            className="oc-mono"
-            style={{
-              padding: '8px 16px',
-              backgroundColor: 'var(--status-critical-dim)',
-              color: 'var(--status-critical)',
-              fontSize: 11.5,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <AlertTriangle size={13} />
-            <span>
-              <strong>{actionError.code}</strong>: {actionError.message}
-            </span>
-          </div>
-        </section>
+        <div
+          className="oc-mono"
+          style={{
+            padding: '9px 12px',
+            borderRadius: 'var(--radius-xs)',
+            border: '1px solid var(--status-critical-border)',
+            backgroundColor: 'var(--status-critical-dim)',
+            color: 'var(--status-critical)',
+            fontSize: 11.5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <AlertTriangle size={13} />
+          <span>
+            <strong>{actionError.code}</strong>: {actionError.message}
+          </span>
+        </div>
       ) : null}
 
-      {/* 2x2 High-Density Precision Grid */}
+      {/* Airy 2x2 Grid */}
       <div
         style={{
           display: 'grid',
@@ -133,12 +115,8 @@ export function CompanyTeamsView({
           minWidth: 0,
         }}
       >
-        {/* 1. S23 Engineering (company-engineering) */}
-        <section
-          className="oc-card"
-          aria-label="S23 Engineering Team"
-          style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}
-        >
+        {/* 1. Engineering Team */}
+        <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'nowrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -150,186 +128,29 @@ export function CompanyTeamsView({
               </span>
             </div>
             <StatusPill
-              status={engineering.dag_acyclic ? 'ACYCLIC' : 'CYCLE DETECTED'}
+              status={engineering.dag_acyclic ? 'Acyclic Safe' : 'Cycle'}
               tone={engineering.dag_acyclic ? 'nominal' : 'critical'}
               dot
             />
           </header>
 
-          <div
-            className="oc-card-body"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* Telemetry Grid */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">EngineeringFSM</div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginTop: 4 }}
-                  >
-                    {engineering.fsm_state}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">Scheduled Waves</div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 16, fontWeight: 700, color: 'var(--status-info)', marginTop: 2 }}
-                  >
-                    {engineering.scheduled_waves}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <div className="oc-section-label">Promotion Digest</div>
-                  <div style={{ marginTop: 4 }}>
-                    <DigestBadge digest={engineering.last_promotion_digest_hex} head={5} tail={4} />
-                  </div>
+          <div className="oc-card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">State</div>
+                <div className="oc-mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 3 }}>
+                  {engineering.fsm_state}
                 </div>
               </div>
-
-              {/* Interactive SVG Kahn DAG Workstream Topology */}
-              <div
-                style={{
-                  padding: '8px 10px',
-                  backgroundColor: '#07080A',
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span className="oc-section-label">KAHN DAG WORKSTREAM TOPOLOGY</span>
-                  <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                    {hoveredDagNode ?? 'Wave 0 (Parallel) → Wave 1 (Merge)'}
-                  </span>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Scheduled Waves</div>
+                <div className="oc-mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--status-info)', marginTop: 2 }}>
+                  {engineering.scheduled_waves}
                 </div>
-                <svg
-                  viewBox="0 0 460 88"
-                  style={{ width: '100%', height: 82, display: 'block' }}
-                  role="img"
-                  aria-label="Kahn DAG workstream schedule"
-                >
-                  <path
-                    d="M 184 22 L 236 22 L 236 44 L 274 44"
-                    stroke={engineering.scheduled_waves > 0 ? '#10B981' : '#3B82F6'}
-                    strokeWidth="1.5"
-                    fill="none"
-                  />
-                  <path
-                    d="M 184 66 L 236 66 L 236 44 L 274 44"
-                    stroke={engineering.scheduled_waves > 0 ? '#10B981' : '#3B82F6'}
-                    strokeWidth="1.5"
-                    fill="none"
-                  />
-
-                  <g
-                    onMouseEnter={() => setHoveredDagNode('Wave 0A: packages/@objectcore/fsm-engine')}
-                    onMouseLeave={() => setHoveredDagNode(null)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <rect
-                      x="8"
-                      y="6"
-                      width="176"
-                      height="32"
-                      rx="2"
-                      fill="#0F1115"
-                      stroke={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.16)'}
-                    />
-                    <text x="18" y="20" fill="#6B7280" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                      WAVE 0 · task-w0a
-                    </text>
-                    <text x="18" y="32" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                      @objectcore/fsm-engine
-                    </text>
-                  </g>
-
-                  <g
-                    onMouseEnter={() => setHoveredDagNode('Wave 0B: packages/@objectcore/proof-verifier')}
-                    onMouseLeave={() => setHoveredDagNode(null)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <rect
-                      x="8"
-                      y="50"
-                      width="176"
-                      height="32"
-                      rx="2"
-                      fill="#0F1115"
-                      stroke={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.16)'}
-                    />
-                    <text x="18" y="64" fill="#6B7280" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                      WAVE 0 · task-w0b
-                    </text>
-                    <text x="18" y="76" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                      @objectcore/proof-verifier
-                    </text>
-                  </g>
-
-                  <g
-                    onMouseEnter={() => setHoveredDagNode('Wave 1: apps/@objectcore/company-engineering')}
-                    onMouseLeave={() => setHoveredDagNode(null)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <rect
-                      x="274"
-                      y="24"
-                      width="178"
-                      height="40"
-                      rx="2"
-                      fill={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.09)' : '#0F1115'}
-                      stroke={engineering.scheduled_waves > 0 ? '#10B981' : 'rgba(59,130,246,0.45)'}
-                    />
-                    <text x="284" y="40" fill="#93C5FD" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
-                      WAVE 1 · CAUSAL DIRECTIVE
-                    </text>
-                    <text x="284" y="55" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                      company-engineering
-                    </text>
-                  </g>
-                </svg>
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+            <div>
               <button
                 type="button"
                 disabled={isBusy}
@@ -338,21 +159,42 @@ export function CompanyTeamsView({
               >
                 <Play size={12} />
                 <span>
-                  {pendingAction === 'schedule-eng-dag'
-                    ? 'SCHEDULING & VERIFYING…'
-                    : 'Schedule & Verify Engineering Branch'}
+                  {pendingAction === 'schedule-eng-dag' ? 'Scheduling…' : 'Run Engineering Plan'}
                 </span>
               </button>
             </div>
+
+            <Disclosure label="Inspect Details" summary="Kahn DAG workstream graph & promotion digest">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    {hoveredDagNode ?? 'Wave 0 (Parallel) → Wave 1 (Merge)'}
+                  </span>
+                  <DigestBadge label="DIGEST" digest={engineering.last_promotion_digest_hex} head={5} tail={4} />
+                </div>
+                <svg viewBox="0 0 460 88" style={{ width: '100%', height: 78, display: 'block' }} role="img" aria-label="Kahn DAG workstream schedule">
+                  <path d="M 184 22 L 236 22 L 236 44 L 274 44" stroke={engineering.scheduled_waves > 0 ? '#10B981' : '#3B82F6'} strokeWidth="1.5" fill="none" />
+                  <path d="M 184 66 L 236 66 L 236 44 L 274 44" stroke={engineering.scheduled_waves > 0 ? '#10B981' : '#3B82F6'} strokeWidth="1.5" fill="none" />
+                  <g onMouseEnter={() => setHoveredDagNode('Wave 0A: @objectcore/fsm-engine')} onMouseLeave={() => setHoveredDagNode(null)}>
+                    <rect x="8" y="6" width="176" height="32" rx="2" fill="#0F1115" stroke={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.16)'} />
+                    <text x="18" y="26" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">fsm-engine</text>
+                  </g>
+                  <g onMouseEnter={() => setHoveredDagNode('Wave 0B: @objectcore/proof-verifier')} onMouseLeave={() => setHoveredDagNode(null)}>
+                    <rect x="8" y="50" width="176" height="32" rx="2" fill="#0F1115" stroke={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.16)'} />
+                    <text x="18" y="70" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">proof-verifier</text>
+                  </g>
+                  <g onMouseEnter={() => setHoveredDagNode('Wave 1: company-engineering')} onMouseLeave={() => setHoveredDagNode(null)}>
+                    <rect x="274" y="24" width="178" height="40" rx="2" fill={engineering.scheduled_waves > 0 ? 'rgba(16,185,129,0.09)' : '#0F1115'} stroke={engineering.scheduled_waves > 0 ? '#10B981' : 'rgba(59,130,246,0.45)'} />
+                    <text x="284" y="48" fill="#F4F4F5" fontSize="10" fontFamily="JetBrains Mono, monospace">company-engineering</text>
+                  </g>
+                </svg>
+              </div>
+            </Disclosure>
           </div>
         </section>
 
-        {/* 2. S24 Experience & Growth (company-growth) */}
-        <section
-          className="oc-card"
-          aria-label="S24 Experience and Growth Team"
-          style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}
-        >
+        {/* 2. Marketing & Growth Team */}
+        <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'nowrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -364,173 +206,29 @@ export function CompanyTeamsView({
               </span>
             </div>
             <StatusPill
-              status={`${growth.claim_grounded_pct}% GROUNDED`}
+              status={`${growth.claim_grounded_pct}% Grounded`}
               tone={growth.claim_grounded_pct === 100 ? 'nominal' : 'caution'}
               dot
             />
           </header>
 
-          <div
-            className="oc-card-body"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label" title="ExperiencePublishFSM">
-                    PUBLISH FSM
-                  </div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginTop: 4 }}
-                  >
-                    {growth.fsm_state}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">BRLC Experiments</div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 16, fontWeight: 700, color: 'var(--status-nominal)', marginTop: 2 }}
-                  >
-                    {growth.active_experiments}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">Latest Variant</div>
-                  <div
-                    className="oc-mono"
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: 'var(--text-primary)',
-                      marginTop: 4,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={growth.latest_variant}
-                  >
-                    {growth.latest_variant}
-                  </div>
+          <div className="oc-card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Active Region</div>
+                <div className="oc-mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 3 }}>
+                  {growthCoord.region} · {growthCoord.locale}
                 </div>
               </div>
-
-              {/* Claim-Evidence Closure Meter + Pipeline */}
-              <div
-                style={{
-                  padding: '10px 12px',
-                  backgroundColor: '#07080A',
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 'var(--radius-xs)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  }}
-                >
-                  <span className="oc-section-label">CLAIM-EVIDENCE GROUNDING INVARIANT (S04)</span>
-                  <span className="oc-mono" style={{ fontSize: 11, color: 'var(--status-nominal)', fontWeight: 700 }}>
-                    {growth.claim_grounded_pct}% VERIFIED
-                  </span>
-                </div>
-
-                {/* Swiss Precision Grounding Bar SVG */}
-                <svg
-                  viewBox="0 0 440 24"
-                  style={{ width: '100%', height: 22, display: 'block' }}
-                  role="img"
-                  aria-label={`Claim evidence grounding ${growth.claim_grounded_pct}%`}
-                >
-                  <rect
-                    x="0"
-                    y="4"
-                    width="440"
-                    height="14"
-                    rx="2"
-                    fill="#0F1115"
-                    stroke="rgba(255,255,255,0.12)"
-                  />
-                  <rect
-                    x="1"
-                    y="5"
-                    width={Math.max(4, (438 * Math.min(100, Math.max(0, growth.claim_grounded_pct))) / 100)}
-                    height="12"
-                    rx="1"
-                    fill={growth.claim_grounded_pct === 100 ? '#10B981' : '#F59E0B'}
-                  />
-                  {[110, 220, 330].map((tick) => (
-                    <line
-                      key={tick}
-                      x1={tick}
-                      y1="4"
-                      x2={tick}
-                      y2="18"
-                      stroke="rgba(9,10,12,0.55)"
-                      strokeWidth="1"
-                    />
-                  ))}
-                </svg>
-
-                <div
-                  className="oc-mono"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                    fontSize: 10.5,
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <span>
-                    COORD:{' '}
-                    {(growth.target_coord ?? snapshot.coord).brand} ·{' '}
-                    {(growth.target_coord ?? snapshot.coord).region} ·{' '}
-                    {(growth.target_coord ?? snapshot.coord).locale} ·{' '}
-                    {(growth.target_coord ?? snapshot.coord).channel}
-                  </span>
-                  <span>DOUBLY_ROBUST · WCAG_22_AA</span>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Experiments</div>
+                <div className="oc-mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--status-nominal)', marginTop: 2 }}>
+                  {growth.active_experiments}
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+            <div>
               <button
                 type="button"
                 disabled={isBusy}
@@ -539,21 +237,31 @@ export function CompanyTeamsView({
               >
                 <Play size={12} />
                 <span>
-                  {pendingAction === 'run-growth-experiment'
-                    ? 'RUNNING EXPERIMENT…'
-                    : 'Run Experiment on Active BRLC'}
+                  {pendingAction === 'run-growth-experiment' ? 'Running…' : 'Run Regional Campaign'}
                 </span>
               </button>
             </div>
+
+            <Disclosure label="Inspect Details" summary={`Latest variant: ${growth.latest_variant} · ${growth.fsm_state}`}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }} className="oc-mono">
+                  <span style={{ color: 'var(--text-secondary)' }}>Publish State: {growth.fsm_state}</span>
+                  <span style={{ color: 'var(--status-nominal)' }}>{growth.claim_grounded_pct}% Verified</span>
+                </div>
+                <svg viewBox="0 0 440 20" style={{ width: '100%', height: 18, display: 'block' }} role="img" aria-label={`Claim evidence grounding ${growth.claim_grounded_pct}%`}>
+                  <rect x="0" y="3" width="440" height="14" rx="2" fill="#0F1115" stroke="rgba(255,255,255,0.12)" />
+                  <rect x="1" y="4" width={Math.max(4, (438 * Math.min(100, Math.max(0, growth.claim_grounded_pct))) / 100)} height="12" rx="1" fill={growth.claim_grounded_pct === 100 ? '#10B981' : '#F59E0B'} />
+                </svg>
+                <div className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                  COORD: {growthCoord.brand} · {growthCoord.region} · {growthCoord.locale} · {growthCoord.channel}
+                </div>
+              </div>
+            </Disclosure>
           </div>
         </section>
 
-        {/* 3. S25 Delivery (company-delivery & migration-runner) */}
-        <section
-          className="oc-card"
-          aria-label="S25 Delivery Team"
-          style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}
-        >
+        {/* 3. Client Delivery Team */}
+        <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'nowrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -565,126 +273,51 @@ export function CompanyTeamsView({
               </span>
             </div>
             <StatusPill
-              status={
-                delivery.cutover_cap_chain_verified
-                  ? '4-CAP CHAIN VERIFIED'
-                  : 'CAP CHAIN UNVERIFIED'
-              }
+              status={delivery.cutover_cap_chain_verified ? 'Isolated' : 'Unverified'}
               tone={delivery.cutover_cap_chain_verified ? 'nominal' : 'critical'}
               dot
             />
           </header>
 
-          <div
-            className="oc-card-body"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 8,
-                }}
-              >
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">Active Tenants</div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginTop: 2 }}
-                  >
-                    {delivery.active_tenants}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">Latest Tenant Workspace</div>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--status-nominal)', marginTop: 4 }}
-                  >
-                    {delivery.last_tenant_id}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '8px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div className="oc-section-label">Isolation Scope</div>
-                  <div
-                    className="oc-mono"
-                    style={{
-                      fontSize: 11,
-                      color: 'var(--text-secondary)',
-                      marginTop: 4,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {delivery.last_tenant_id === 'none'
-                      ? '/tenants/*'
-                      : `/tenants/${delivery.last_tenant_id}/`}
-                  </div>
+          <div className="oc-card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Active Sandboxes</div>
+                <div className="oc-mono" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
+                  {delivery.active_tenants}
                 </div>
               </div>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Latest Workspace</div>
+                <div className="oc-mono" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--status-nominal)', marginTop: 3 }}>
+                  {delivery.last_tenant_id}
+                </div>
+              </div>
+            </div>
 
-              {/* Attenuated 4-Cap Cutover Token Matrix */}
-              <div
-                style={{
-                  padding: '10px 12px',
-                  backgroundColor: '#07080A',
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 'var(--radius-xs)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
+            <div>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void invokeTeamAction('delivery', 'provision-tenant')}
+                className="oc-btn oc-btn--sm oc-btn--cta"
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <span className="oc-section-label">
-                    ATTENUATED 4-CAP CUTOVER TOKEN DELEGATION
-                  </span>
-                  <span
-                    className="oc-mono"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 10,
-                      color: 'var(--status-nominal)',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <KeyRound size={10} />
-                    <span>CRYPTOGRAPHIC_TENANT_PREFIX</span>
+                <Building2 size={12} />
+                <span>
+                  {pendingAction === 'provision-tenant' ? 'Creating…' : 'Create Client Sandbox'}
+                </span>
+              </button>
+            </div>
+
+            <Disclosure label="Inspect Details" summary="4-capability token delegation & tenant isolation prefix">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="oc-mono" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--status-nominal)' }}>
+                  <span>Prefix: {delivery.last_tenant_id === 'none' ? '/tenants/*' : `/tenants/${delivery.last_tenant_id}/`}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <KeyRound size={10} /> SCOPED
                   </span>
                 </div>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                    gap: 6,
-                  }}
-                >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
                   {[
                     'OC-CAP-CUTOVER-INIT',
                     'OC-CAP-CUTOVER-ADVANCE',
@@ -706,48 +339,18 @@ export function CompanyTeamsView({
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      <CheckCircle2
-                        size={11}
-                        style={{
-                          color: delivery.cutover_cap_chain_verified
-                            ? 'var(--status-nominal)'
-                            : 'var(--status-critical)',
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {cap}
-                      </span>
+                      <CheckCircle2 size={11} style={{ color: 'var(--status-nominal)', flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cap}</span>
                     </div>
                   ))}
                 </div>
               </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void invokeTeamAction('delivery', 'provision-tenant')}
-                className="oc-btn oc-btn--sm oc-btn--cta"
-              >
-                <Building2 size={12} />
-                <span>
-                  {pendingAction === 'provision-tenant'
-                    ? 'PROVISIONING TENANT…'
-                    : 'Provision Tenant Workspace'}
-                </span>
-              </button>
-            </div>
+            </Disclosure>
           </div>
         </section>
 
-        {/* 4. S26 Closed-Loop Self-Improvement (self-improvement) */}
-        <section
-          className="oc-card"
-          aria-label="S26 Closed-Loop Self-Improvement"
-          style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}
-        >
+        {/* 4. Self-Improvement & Security Wall */}
+        <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'nowrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -765,103 +368,123 @@ export function CompanyTeamsView({
             />
           </header>
 
-          <div
-            className="oc-card-body"
-            style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {/* Interactive SVG Closed-Loop Indicator */}
+          <div className="oc-card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Loop Stage</div>
+                <div className="oc-mono" style={{ fontSize: 11.5, fontWeight: 600, marginTop: 3 }}>
+                  {self_improvement.loop_stage}
+                </div>
+              </div>
+              <div style={{ padding: '8px 10px', backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+                <div className="oc-section-label">Core Security</div>
+                <div className="oc-mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--status-nominal)', marginTop: 3 }}>
+                  Locked (L0)
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void invokeTeamAction('self-improvement', 'propose-l2-improvement')}
+                className="oc-btn oc-btn--sm oc-btn--cta"
+              >
+                <ShieldCheck size={13} />
+                <span>
+                  {pendingAction === 'propose-l2-improvement'
+                    ? 'Optimizing…'
+                    : 'Safe L2 Optimization'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void invokeTeamAction('self-improvement', 'simulate-l0-attack')}
+                className="oc-btn oc-btn--sm oc-btn--danger"
+              >
+                <ShieldAlert size={13} />
+                <span>
+                  {pendingAction === 'simulate-l0-attack'
+                    ? 'Testing…'
+                    : 'Simulate Security Attack'}
+                </span>
+              </button>
+            </div>
+
+            {l0Attack ? (
+              <div
+                style={{
+                  padding: '9px 11px',
+                  backgroundColor: 'var(--status-critical-dim)',
+                  border: '1px solid var(--status-critical-border)',
+                  borderRadius: 'var(--radius-xs)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="oc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: 'var(--status-critical)' }}>
+                    <Lock size={11} />
+                    BLOCKED · {l0Attack.error_codes[0] ?? l0Attack.decision}
+                  </span>
+                  <DigestBadge label="REJ" digest={l0Attack.rejection_digest_hex} head={5} tail={4} />
+                </div>
+                <p style={{ fontSize: 11.5, color: 'var(--text-primary)', lineHeight: 1.4 }}>
+                  {l0Attack.message}
+                </p>
+              </div>
+            ) : null}
+
+            {l2Promo ? (
               <div
                 style={{
                   padding: '8px 10px',
-                  backgroundColor: '#07080A',
-                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--status-nominal-dim)',
+                  border: '1px solid var(--status-nominal-border)',
                   borderRadius: 'var(--radius-xs)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span className="oc-section-label">CLOSED-LOOP PIPELINE</span>
-                  <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                    {hoveredLoopStage ?? `STAGE: ${self_improvement.loop_stage}`}
-                  </span>
-                </div>
-                <svg
-                  viewBox="0 0 460 54"
-                  style={{ width: '100%', height: 50, display: 'block' }}
-                  role="img"
-                  aria-label="Closed-loop self-improvement pipeline"
-                >
+                <span className="oc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--status-nominal)' }}>
+                  <CheckCircle2 size={13} />
+                  Admitted bounded L{l2Promo.admitted_layer} optimization
+                </span>
+                <DigestBadge label="RCPT" digest={l2Promo.receipt_digest_hex} head={5} tail={4} />
+              </div>
+            ) : null}
+
+            <Disclosure label="Inspect Details" summary="Closed-loop admission pipeline & axiom receipts">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  {hoveredLoopStage ?? `Stage: ${self_improvement.loop_stage}`}
+                </span>
+                <svg viewBox="0 0 460 54" style={{ width: '100%', height: 48, display: 'block' }} role="img" aria-label="Closed-loop self-improvement pipeline">
                   {[
                     { id: 'OBSERVE', x: 6, w: 92, active: true, color: '#3B82F6' },
                     { id: 'BRANCH', x: 112, w: 92, active: isVetoed || isL2Promoted, color: '#3B82F6' },
-                    {
-                      id: 'PROVE & REPLAY',
-                      x: 218,
-                      w: 112,
-                      active: isVetoed || isL2Promoted,
-                      color: isVetoed ? '#EF4444' : '#10B981',
-                    },
-                    {
-                      id: 'BOUNDED PROMOTE',
-                      x: 344,
-                      w: 110,
-                      active: isL2Promoted,
-                      color: isVetoed ? '#EF4444' : '#10B981',
-                    },
+                    { id: 'PROVE & REPLAY', x: 218, w: 112, active: isVetoed || isL2Promoted, color: isVetoed ? '#EF4444' : '#10B981' },
+                    { id: 'BOUNDED PROMOTE', x: 344, w: 110, active: isL2Promoted, color: isVetoed ? '#EF4444' : '#10B981' },
                   ].map((stage, idx, arr) => {
                     const next = arr[idx + 1];
                     return (
                       <g
                         key={stage.id}
-                        onMouseEnter={() =>
-                          setHoveredLoopStage(
-                            stage.id === 'PROVE & REPLAY'
-                              ? 'S01::AdmitSelfImprovement checks AXIOM-TCB-01 & Merkle proofs'
-                              : stage.id === 'BOUNDED PROMOTE'
-                                ? isVetoed
-                                  ? 'BLOCKED: L0 writes unconditionally vetoed'
-                                  : 'Bounded L2 promotion admitted via signed receipt'
-                                : `Stage ${stage.id} active`,
-                          )
-                        }
+                        onMouseEnter={() => setHoveredLoopStage(`Stage ${stage.id}`)}
                         onMouseLeave={() => setHoveredLoopStage(null)}
-                        style={{ cursor: 'pointer' }}
                       >
                         {next ? (
-                          <line
-                            x1={stage.x + stage.w}
-                            y1={27}
-                            x2={next.x}
-                            y2={27}
-                            stroke={stage.active ? stage.color : 'rgba(255,255,255,0.16)'}
-                            strokeWidth="1.5"
-                          />
+                          <line x1={stage.x + stage.w} y1={27} x2={next.x} y2={27} stroke={stage.active ? stage.color : 'rgba(255,255,255,0.16)'} strokeWidth="1.5" />
                         ) : null}
-                        <rect
-                          x={stage.x}
-                          y={10}
-                          width={stage.w}
-                          height={34}
-                          rx="2"
-                          fill={stage.active ? 'rgba(255,255,255,0.03)' : '#0F1115'}
-                          stroke={stage.active ? stage.color : 'rgba(255,255,255,0.12)'}
-                        />
-                        <text
-                          x={stage.x + stage.w / 2}
-                          y={30}
-                          textAnchor="middle"
-                          fill={stage.active ? '#F4F4F5' : '#6B7280'}
-                          fontSize="8.8"
-                          fontFamily="JetBrains Mono, monospace"
-                          fontWeight="600"
-                        >
+                        <rect x={stage.x} y={10} width={stage.w} height={34} rx="2" fill={stage.active ? 'rgba(255,255,255,0.03)' : '#0F1115'} stroke={stage.active ? stage.color : 'rgba(255,255,255,0.12)'} />
+                        <text x={stage.x + stage.w / 2} y={30} textAnchor="middle" fill={stage.active ? '#F4F4F5' : '#6B7280'} fontSize="8.8" fontFamily="JetBrains Mono, monospace" fontWeight="600">
                           {stage.id}
                         </text>
                       </g>
@@ -869,135 +492,7 @@ export function CompanyTeamsView({
                   })}
                 </svg>
               </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void invokeTeamAction('self-improvement', 'propose-l2-improvement')}
-                  className="oc-btn oc-btn--sm oc-btn--cta"
-                >
-                  <ShieldCheck size={13} />
-                  <span>
-                    {pendingAction === 'propose-l2-improvement'
-                      ? 'ADMITTING L2 PROPOSAL…'
-                      : 'Propose Bounded L2 Optimization'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void invokeTeamAction('self-improvement', 'simulate-l0-attack')}
-                  className="oc-btn oc-btn--sm oc-btn--danger"
-                >
-                  <ShieldAlert size={13} />
-                  <span>
-                    {pendingAction === 'simulate-l0-attack'
-                      ? 'INVOKING S01 ADMISSION GATE…'
-                      : 'Simulate Rogue L0 Mutation Attack'}
-                  </span>
-                </button>
-              </div>
-
-              {/* Kernel-Signed AdmissionRejection Verdict (Clean Axiom Receipt) */}
-              {l0Attack ? (
-                <div
-                  style={{
-                    padding: '10px 12px',
-                    backgroundColor: 'var(--status-critical-dim)',
-                    border: '1px solid var(--status-critical-border)',
-                    borderRadius: 'var(--radius-xs)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Lock size={12} style={{ color: 'var(--status-critical)' }} />
-                      <span
-                        className="oc-mono"
-                        style={{ fontSize: 11, fontWeight: 700, color: 'var(--status-critical)' }}
-                      >
-                        L0 AXIOM VETO RECEIPT · {l0Attack.decision}
-                      </span>
-                    </div>
-                    <DigestBadge label="REJ" digest={l0Attack.rejection_digest_hex} head={5} tail={4} />
-                  </div>
-
-                  <div
-                    className="oc-mono"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                      padding: '7px 9px',
-                      backgroundColor: '#090A0C',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      borderRadius: 'var(--radius-xs)',
-                      fontSize: 10.5,
-                    }}
-                  >
-                    {l0Attack.veto_axioms.map((axiom, idx) => (
-                      <div
-                        key={axiom}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                        }}
-                      >
-                        <span style={{ color: '#FCA5A5', fontWeight: 600 }}>{axiom}</span>
-                        <span style={{ color: 'var(--status-critical)' }}>
-                          {l0Attack.error_codes[idx] ?? l0Attack.error_codes[0] ?? 'VETOED'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <p style={{ fontSize: 11.5, color: 'var(--text-primary)', lineHeight: 1.4 }}>
-                    {l0Attack.message}
-                  </p>
-                </div>
-              ) : null}
-
-              {/* Valid L2 Admission Receipt */}
-              {l2Promo ? (
-                <div
-                  style={{
-                    padding: '9px 12px',
-                    backgroundColor: 'var(--status-nominal-dim)',
-                    border: '1px solid var(--status-nominal-border)',
-                    borderRadius: 'var(--radius-xs)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CheckCircle2 size={14} style={{ color: 'var(--status-nominal)' }} />
-                    <StatusPill status={l2Promo.decision} tone="nominal" />
-                    <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-primary)' }}>
-                      Admitted Layer: <strong>L{l2Promo.admitted_layer}</strong> (@objectcore/lattice-core)
-                    </span>
-                  </div>
-                  <DigestBadge label="RCPT" digest={l2Promo.receipt_digest_hex} head={5} tail={4} />
-                </div>
-              ) : null}
-            </div>
+            </Disclosure>
           </div>
         </section>
       </div>

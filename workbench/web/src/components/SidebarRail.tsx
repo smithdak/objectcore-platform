@@ -21,42 +21,42 @@ export interface NavItemSpec {
 export const WORKBENCH_NAV_ITEMS: readonly NavItemSpec[] = [
   {
     id: 'overview',
-    label: 'Start & Platform Map',
+    label: 'Start',
     shortcut: '1',
     subtitle: 'Overview & 26 modules',
     icon: LayoutGrid,
   },
   {
     id: 'mission-control',
-    label: 'Approvals & Kill Switch',
+    label: 'Approvals',
     shortcut: '2',
     subtitle: 'Review changes & AI limits',
     icon: ShieldCheck,
   },
   {
     id: 'dual-surface',
-    label: 'Human & Agent Preview',
+    label: 'Web + AI',
     shortcut: '3',
     subtitle: 'One source → Web + AI',
     icon: Layers,
   },
   {
     id: 'migration',
-    label: 'Legacy Site Migration',
+    label: 'Migrations',
     shortcut: '4',
     subtitle: 'Import CMS & shift traffic',
     icon: ArrowLeftRight,
   },
   {
     id: 'company',
-    label: 'AI Company Divisions',
+    label: 'AI Teams',
     shortcut: '5',
     subtitle: '4 autonomous teams',
     icon: Bot,
   },
   {
     id: 'extensions',
-    label: 'Live Plugin Upgrades',
+    label: 'Plugins',
     shortcut: '6',
     subtitle: 'Zero-downtime swaps',
     icon: Puzzle,
@@ -87,7 +87,6 @@ export function SidebarRail({
   return (
     <aside className="oc-sidebar" aria-label="Mission Control Navigation">
       <div>
-        <div className="oc-sidebar-section-label">MISSION SURFACES</div>
         <nav className="oc-nav-list">
           {WORKBENCH_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -99,7 +98,7 @@ export function SidebarRail({
                 className={`oc-nav-item ${isActive ? 'is-active' : ''}`}
                 onClick={() => onSelectView(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                title={`${item.label} (${item.subtitle})`}
+                title={item.subtitle}
               >
                 <span className="oc-nav-item-main">
                   <Icon
@@ -110,10 +109,7 @@ export function SidebarRail({
                       flexShrink: 0,
                     }}
                   />
-                  <span className="oc-nav-item-text">
-                    <span className="oc-nav-item-label">{item.label}</span>
-                    <span className="oc-nav-item-sub">{item.subtitle}</span>
-                  </span>
+                  <span className="oc-nav-item-label">{item.label}</span>
                 </span>
                 <kbd className="oc-kbd">{item.shortcut}</kbd>
               </button>
@@ -129,7 +125,7 @@ export function SidebarRail({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
             <Command size={13} strokeWidth={1.8} style={{ color: 'var(--text-muted)' }} />
-            <span>Command Palette</span>
+            <span>Commands</span>
           </span>
           <kbd className="oc-kbd">Ctrl+K</kbd>
         </button>
@@ -142,7 +138,7 @@ export function SidebarRail({
             alignItems: 'center',
             gap: 6,
             fontFamily: 'var(--font-mono)',
-            fontSize: 10.5,
+            fontSize: 11,
             color: 'var(--text-secondary)',
           }}
         >
@@ -151,32 +147,17 @@ export function SidebarRail({
             aria-hidden="true"
           />
           <span>
-            {onlineCount} of {totalSubsystems} Modules Online
+            {frozenCount > 0 ? `${frozenCount} Frozen` : `${onlineCount}/${totalSubsystems} Online`}
           </span>
         </div>
 
-        <div className="oc-sidebar-stat">
-          <span>FROZEN / HALTED</span>
-          <strong
-            style={{
-              color: frozenCount > 0 ? 'var(--status-critical)' : 'var(--status-nominal)',
-            }}
-          >
-            {frozenCount}
-          </strong>
+        <div
+          className="oc-mono"
+          style={{ fontSize: 10, color: 'var(--text-muted)', paddingLeft: 13 }}
+          title={`${contractCount} contracts active · Epoch ${frontierEpoch ?? 1}`}
+        >
+          Core Security Locked
         </div>
-
-        <div className="oc-sidebar-stat">
-          <span>CORE SECURITY</span>
-          <strong style={{ color: 'var(--status-nominal)' }}>LOCKED</strong>
-        </div>
-
-        {typeof frontierEpoch === 'number' ? (
-          <div className="oc-sidebar-stat">
-            <span>CONTRACTS ACTIVE</span>
-            <strong>{contractCount}</strong>
-          </div>
-        ) : null}
       </footer>
     </aside>
   );

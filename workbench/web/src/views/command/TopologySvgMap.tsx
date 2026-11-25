@@ -337,7 +337,7 @@ export function TopologySvgMap({
                   backgroundColor: '#F59E0B',
                 }}
               />
-              Upstream Dep (Φ(v) &lt; Φ(u))
+              Depends On
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span
@@ -347,7 +347,7 @@ export function TopologySvgMap({
                   backgroundColor: '#3B82F6',
                 }}
               />
-              Downstream Dependent
+              Used By
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span

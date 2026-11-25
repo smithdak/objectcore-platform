@@ -4,23 +4,18 @@ import {
   AlertOctagon,
   ArrowRight,
   CheckCircle2,
-  Cpu,
   Database,
-  FileCheck2,
   Globe,
   Layers,
-  Lock,
   Play,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
-  XCircle,
 } from 'lucide-react';
 import { runMigrationAdapter, stepCutover, WorkbenchApiError } from '../../api/client.js';
 import type { MigrationWorkbenchState, WorkbenchSnapshot } from '../../api/types.js';
 import {
   DigestBadge,
-  GuideBanner,
+  Disclosure,
   PanelCard,
   StatusPill,
   ViewHeader,
@@ -34,127 +29,38 @@ export interface MigrationWorkbenchViewProps {
 
 type AdapterKey = MigrationWorkbenchState['selected_adapter'];
 
-interface AdapterSpec {
-  key: AdapterKey;
-  label: string;
-  subsystem: string;
-  protocol: string;
-  scopeNote: string;
-}
-
-const ADAPTER_SPECS: readonly AdapterSpec[] = [
-  {
-    key: 'sitecore',
-    label: 'Sitecore',
-    subsystem: 'S15',
-    protocol: 'Read-Only GraphQL + Item SPI',
-    scopeNote: 'Templates, Layouts, Personalization, Workflows',
-  },
-  {
-    key: 'umbraco',
-    label: 'Umbraco',
-    subsystem: 'S16',
-    protocol: 'Read-Only Delivery & Management SPI',
-    scopeNote: 'DocTypes, Block Grid, Media, Cultures',
-  },
-  {
-    key: 'optimizely',
-    label: 'Optimizely',
-    subsystem: 'S17',
-    protocol: 'Read-Only Content Graph & CMS SPI',
-    scopeNote: 'PageTypes, Experience Blocks, Visitor Groups',
-  },
-  {
-    key: 'generic-web',
-    label: 'Generic Web',
-    subsystem: 'S18',
-    protocol: 'Deterministic DOM + Sitemap Crawler SPI',
-    scopeNote: 'HTML AST, Routes, Media Assets, Side-Effects',
-  },
+const ADAPTER_SPECS: ReadonlyArray<{ key: AdapterKey; label: string }> = [
+  { key: 'sitecore', label: 'Sitecore' },
+  { key: 'umbraco', label: 'Umbraco' },
+  { key: 'optimizely', label: 'Optimizely' },
+  { key: 'generic-web', label: 'Generic Web' },
 ] as const;
 
-interface DomainSpec {
+const EIGHT_DOMAINS: ReadonlyArray<{
   id: string;
   label: string;
   keys: readonly string[];
   description: string;
-}
-
-const EIGHT_DOMAINS: readonly DomainSpec[] = [
-  {
-    id: 'SCHEMA',
-    label: 'SCHEMA',
-    keys: ['SCHEMA', 'schemas_content', 'schemas'],
-    description: 'Content types & constraints',
-  },
-  {
-    id: 'ENTITY',
-    label: 'ENTITY',
-    keys: ['ENTITY', 'entities', 'schemas_content'],
-    description: 'Typed records & fields',
-  },
-  {
-    id: 'COMPOSITION',
-    label: 'COMPOSITION',
-    keys: ['COMPOSITION', 'compositions'],
-    description: 'Layout slots & trees',
-  },
-  {
-    id: 'EXPERIENCE_POLICY',
-    label: 'EXPERIENCE_POLICY',
-    keys: ['EXPERIENCE_POLICY', 'experience_policies'],
-    description: 'BRLC targeting rules',
-  },
-  {
-    id: 'WORKFLOW',
-    label: 'WORKFLOW',
-    keys: ['WORKFLOW', 'workflows'],
-    description: 'Editorial state transitions',
-  },
-  {
-    id: 'ROUTING',
-    label: 'ROUTING',
-    keys: ['ROUTING', 'routes'],
-    description: 'Canonical URL & redirects',
-  },
-  {
-    id: 'ASSET',
-    label: 'ASSET',
-    keys: ['ASSET', 'assets'],
-    description: 'Binary media & digests',
-  },
-  {
-    id: 'IDENTITY',
-    label: 'IDENTITY',
-    keys: ['IDENTITY', 'identity_policies'],
-    description: 'RBAC & policy scopes',
-  },
-] as const;
-
-type CutoverVisualNodeId =
-  | 'SHADOW_EVAL'
-  | 'CANARY_10'
-  | 'COHORT_50'
-  | 'FULL_100'
-  | 'DECOMMISSIONED';
-
-const CUTOVER_NODES: ReadonlyArray<{
-  id: CutoverVisualNodeId;
-  label: string;
-  sublabel: string;
-  pct: string;
 }> = [
-  { id: 'SHADOW_EVAL', label: 'SHADOW_EVAL', sublabel: 'Dual-Origin Mirror', pct: '0%' },
-  { id: 'CANARY_10', label: 'CANARY_10%', sublabel: 'Cohort 0 Strangler', pct: '10–25%' },
-  { id: 'COHORT_50', label: 'COHORT_50%', sublabel: 'Cohort 1 Precedence', pct: '50%' },
-  { id: 'FULL_100', label: 'FULL_100%', sublabel: 'Full Cutover + Drain', pct: '100%' },
-  { id: 'DECOMMISSIONED', label: 'DECOMMISSIONED', sublabel: 'Legacy Retired · S08', pct: '100%' },
+  { id: 'SCHEMA', label: 'SCHEMA', keys: ['SCHEMA', 'schemas_content', 'schemas'], description: 'Content types' },
+  { id: 'ENTITY', label: 'ENTITY', keys: ['ENTITY', 'entities', 'schemas_content'], description: 'Typed records' },
+  { id: 'COMPOSITION', label: 'COMPOSITION', keys: ['COMPOSITION', 'compositions'], description: 'Layouts' },
+  { id: 'EXPERIENCE_POLICY', label: 'POLICY', keys: ['EXPERIENCE_POLICY', 'experience_policies'], description: 'Targeting' },
+  { id: 'WORKFLOW', label: 'WORKFLOW', keys: ['WORKFLOW', 'workflows'], description: 'Approvals' },
+  { id: 'ROUTING', label: 'ROUTING', keys: ['ROUTING', 'routes'], description: 'URLs & redirects' },
+  { id: 'ASSET', label: 'ASSET', keys: ['ASSET', 'assets'], description: 'Media files' },
+  { id: 'IDENTITY', label: 'IDENTITY', keys: ['IDENTITY', 'identity_policies'], description: 'Permissions' },
 ];
 
-function resolveDomainStatus(
-  coverage: Record<string, string>,
-  keys: readonly string[],
-): string {
+const CUTOVER_STEPS = [
+  { id: 'SHADOW_EVAL', label: 'Shadow 0%', svgLabel: 'SHADOW_EVAL', pct: '0%' },
+  { id: 'CANARY_10', label: 'Canary', svgLabel: 'CANARY_10%', pct: '10–25%' },
+  { id: 'COHORT_50', label: '50%', svgLabel: 'COHORT_50%', pct: '50%' },
+  { id: 'FULL_100', label: '100%', svgLabel: 'FULL_100%', pct: '100%' },
+  { id: 'DECOMMISSIONED', label: 'Retired', svgLabel: 'DECOMMISSIONED', pct: '100%' },
+] as const;
+
+function resolveDomainStatus(coverage: Record<string, string>, keys: readonly string[]): string {
   for (const key of keys) {
     const value = coverage[key];
     if (typeof value === 'string' && value.trim().length > 0) {
@@ -178,7 +84,7 @@ function resolveCutoverVisualStep(
   if (normalized === 'LEGACY_DRAIN_READONLY') {
     return { activeIndex: 3, rolledBack: false, drainActive: true };
   }
-  if (normalized === 'FULL_CUTOVER') {
+  if (normalized === 'FULL_CUTOVER' || normalized === 'FULL_100') {
     return { activeIndex: 3, rolledBack: false, drainActive: false };
   }
   if (normalized === 'CANARY_SLICE') {
@@ -188,7 +94,10 @@ function resolveCutoverVisualStep(
       drainActive: false,
     };
   }
-  return { activeIndex: 0, rolledBack: false, drainActive: false };
+  if (normalized === 'SHADOW_EVAL') {
+    return { activeIndex: 0, rolledBack: false, drainActive: false };
+  }
+  return { activeIndex: -1, rolledBack: false, drainActive: false };
 }
 
 function cutoverStageTone(stage: string): StatusTone {
@@ -217,7 +126,6 @@ export function MigrationWorkbenchView({
   );
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ code: string; message: string } | null>(null);
-  const [hoveredCutoverNode, setHoveredCutoverNode] = useState<string | null>(null);
 
   useEffect(() => {
     setLiveSnapshot(snapshot);
@@ -245,7 +153,7 @@ export function MigrationWorkbenchView({
       } else {
         setErrorBanner({
           code: 'E_MIGRATION_PIPELINE_FAILED',
-          message: err instanceof Error ? err.message : 'Failed to run SPI conformance & lift pipeline',
+          message: err instanceof Error ? err.message : 'Failed to run legacy CMS import',
         });
       }
     } finally {
@@ -268,7 +176,7 @@ export function MigrationWorkbenchView({
       } else {
         setErrorBanner({
           code: 'E_CUTOVER_FSM_REJECTED',
-          message: err instanceof Error ? err.message : 'CutoverFSM transition failed',
+          message: err instanceof Error ? err.message : 'Traffic shift step failed',
         });
       }
     } finally {
@@ -284,84 +192,63 @@ export function MigrationWorkbenchView({
     cutover.stage === 'DECOMMISSIONED' || cutover.stage === 'ROLLED_BACK';
   const isPipelineStaleForSelection = selectedAdapter !== migration.selected_adapter;
 
-  const sideEffectsStatus = conformance.domain_coverage['side_effects'];
-  const [showQuarantineDetails, setShowQuarantineDetails] = useState(false);
-
   const quarantinedItems = conformance.quarantined_items ?? [];
   const certWaivers = parityCert.waivers ?? [];
 
   const isShadowStepNext = cutover.stage === 'PREFLIGHT' || cutover.stage === 'IDLE';
-  const isAdvanceStepNext =
-    !isTerminalStage &&
-    cutover.stage !== 'LEGACY_DRAIN_READONLY' &&
-    !isShadowStepNext &&
-    cutover.stage !== 'FULL_100';
   const isDecommissionStepNext =
     !isTerminalStage && (cutover.stage === 'FULL_100' || cutover.stage === 'LEGACY_DRAIN_READONLY');
 
-  const migrationGuide = isPipelineStaleForSelection
+  const selectedLabel =
+    ADAPTER_SPECS.find((s) => s.key === selectedAdapter)?.label ?? selectedAdapter.toUpperCase();
+
+  const primaryCutoverButton = isTerminalStage
     ? {
-        step: 'STEP 1 · READY TO SCAN',
-        tone: 'caution' as const,
-        message: `You selected ${selectedAdapter.toUpperCase()}. Click "Import & Verify ${selectedAdapter.toUpperCase()}" below to inspect this legacy CMS in safe read-only mode.`,
+        label: busyAction === 'run-pipeline' ? 'Resetting…' : 'Reset & Start Over',
+        icon: RefreshCw,
+        onClick: () => void handleRunPipeline(selectedAdapter),
       }
-    : cutover.stage === 'ROLLED_BACK'
+    : isShadowStepNext
       ? {
-          step: 'ROLLED BACK SAFELY',
-          tone: 'nominal' as const,
-          message: `Traffic restored to legacy origin in ${cutover.last_rollback_ms ?? '< 5'} ms (< 1000ms SLA). Click "Reset Fresh Cutover Session" or pick another CMS to test again.`,
+          label: busyAction === 'cutover:shadow' ? 'Starting…' : 'Start Shadow Test (0%)',
+          icon: Layers,
+          onClick: () => void handleCutoverAction('shadow'),
         }
-      : cutover.stage === 'DECOMMISSIONED'
+      : isDecommissionStepNext
         ? {
-            step: 'MIGRATION COMPLETE',
-            tone: 'nominal' as const,
-            message: `100% of live traffic is served by ObjectCore and the legacy CMS is safely retired. Pick another CMS card anytime to start a new migration.`,
+            label: busyAction === 'cutover:decommission' ? 'Retiring…' : 'Retire Legacy Site',
+            icon: CheckCircle2,
+            onClick: () => void handleCutoverAction('decommission'),
           }
-        : isShadowStepNext
-          ? {
-              step: 'STEP 2/3 · VERIFIED',
-              tone: 'neutral' as const,
-              message: `${migration.selected_adapter.toUpperCase()} passed compatibility checks (${conformance.node_count} items lifted). Scroll to Step 3 below and click "1. Start Shadow Test" to mirror traffic with zero impact.`,
-            }
-          : {
-              step: 'STEP 3 · SHIFT TRAFFIC',
-              tone: 'nominal' as const,
-              message: `Currently serving ${cutover.traffic_pct}% on ObjectCore. Advance to the next cohort or click "Instant Rollback (< 1s)" anytime.`,
-            };
+        : {
+            label: busyAction === 'cutover:advance' ? 'Shifting…' : 'Shift Next Cohort',
+            icon: ArrowRight,
+            onClick: () => void handleCutoverAction('advance'),
+          };
+
+  const PrimaryIcon = primaryCutoverButton.icon;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', minWidth: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <ViewHeader
-        index="04"
-        category="LEGACY SITE MIGRATION"
         title="Legacy Site Migration"
-        description="Import any legacy CMS (Sitecore, Umbraco, Optimizely, or any website) in read-only mode, verify content & URL parity, and shift live traffic gradually with sub-second rollback."
+        description="Import any legacy CMS in read-only mode, verify parity, and shift live traffic with sub-second rollback."
         right={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <StatusPill
-              status={conformance.passed ? 'READ-ONLY SAFE' : 'CHECK FAILED'}
-              tone={conformance.passed ? 'nominal' : 'critical'}
-              dot
-            />
-            <StatusPill status={migration.selected_adapter.toUpperCase()} tone="info" />
-            <DigestBadge digest={parityCert.digest_hex} label="CERT" head={5} tail={5} />
-          </div>
+          <StatusPill
+            status={cutover.stage}
+            tone={cutoverStageTone(cutover.stage)}
+            pulse={cutover.stage === 'ROLLED_BACK'}
+            dot={cutover.stage !== 'ROLLED_BACK'}
+          />
         }
       />
 
-      <GuideBanner
-        step={migrationGuide.step}
-        tone={migrationGuide.tone}
-        message={migrationGuide.message}
-      />
-
-      {/* Inline Error / Rejection Banner */}
       {errorBanner ? (
         <div
           role="alert"
           style={{
             display: 'flex',
-            alignItems: 'flex-start',
+            alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
             padding: '10px 14px',
@@ -370,21 +257,13 @@ export function MigrationWorkbenchView({
             borderRadius: 'var(--radius-xs)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <AlertOctagon
-              size={16}
-              style={{ color: 'var(--status-critical)', flexShrink: 0, marginTop: 1 }}
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <div
-                className="oc-mono"
-                style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--status-critical)' }}
-              >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AlertOctagon size={15} style={{ color: 'var(--status-critical)', flexShrink: 0 }} />
+            <div style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+              <strong className="oc-mono" style={{ color: 'var(--status-critical)', marginRight: 8 }}>
                 {errorBanner.code}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-primary)' }}>
-                {errorBanner.message}
-              </div>
+              </strong>
+              {errorBanner.message}
             </div>
           </div>
           <button
@@ -397,1295 +276,340 @@ export function MigrationWorkbenchView({
         </div>
       ) : null}
 
-      {/* Top Selector Bar: Step 1 Choose a Legacy CMS */}
-      <PanelCard
-        title="Step 1 · Choose a Legacy CMS to Import"
-        subtitle="Zero-privilege read-only scan — never writes back to your legacy server"
-        actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isPipelineStaleForSelection ? (
-              <span
-                className="oc-mono"
-                style={{ fontSize: 10.5, color: 'var(--status-caution)' }}
-              >
-                READY: {selectedAdapter.toUpperCase()}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              className={`oc-btn ${isPipelineStaleForSelection ? 'oc-btn--cta' : 'oc-btn--primary'}`}
-              disabled={isBusy}
-              onClick={() => void handleRunPipeline(selectedAdapter)}
-            >
-              {busyAction === 'run-pipeline' ? (
-                <RefreshCw size={13} />
-              ) : (
-                <Play size={13} />
-              )}
-              <span>
-                {busyAction === 'run-pipeline'
-                  ? `Importing ${selectedAdapter.toUpperCase()}…`
-                  : `Import & Verify ${selectedAdapter.toUpperCase()}`}
-              </span>
-            </button>
-          </div>
-        }
-      >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: 'var(--space-3)',
-          }}
-        >
-          {ADAPTER_SPECS.map((spec) => {
-            const isSelected = selectedAdapter === spec.key;
-            const isMaterialized = migration.selected_adapter === spec.key;
-            return (
+      {/* Step 1: Pick Legacy CMS (Compact Single Strip) */}
+      <div className="oc-stat-strip">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+            1. Source CMS
+          </span>
+          <div className="oc-segmented" role="group" aria-label="Select Legacy CMS">
+            {ADAPTER_SPECS.map((spec) => (
               <button
                 key={spec.key}
                 type="button"
                 disabled={isBusy}
                 onClick={() => setSelectedAdapter(spec.key)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'stretch',
-                  gap: 8,
-                  padding: '11px 12px',
-                  textAlign: 'left',
-                  backgroundColor: isSelected ? 'var(--bg-surface)' : 'var(--bg-inset)',
-                  border: isSelected
-                    ? '1px solid var(--status-info-border)'
-                    : '1px solid var(--border-hairline)',
-                  boxShadow: isSelected ? 'inset 2px 0 0 var(--status-info)' : 'none',
-                  borderRadius: 'var(--radius-xs)',
-                  transition:
-                    'background-color var(--transition-fast), border-color var(--transition-fast)',
-                }}
+                className={`oc-segmented-btn ${selectedAdapter === spec.key ? 'is-active' : ''}`}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                    <Globe
-                      size={14}
-                      style={{
-                        color: isSelected ? 'var(--status-info)' : 'var(--text-muted)',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span
-                      className="oc-heading"
-                      style={{
-                        fontSize: 13.5,
-                        color: 'var(--text-primary)',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {spec.label}
-                    </span>
-                  </div>
-                  <span className="oc-kbd">{spec.subsystem}</span>
-                </div>
-
-                <div
-                  className="oc-mono"
-                  style={{
-                    fontSize: 10.5,
-                    color: isSelected ? '#93c5fd' : 'var(--text-secondary)',
-                    lineHeight: 1.35,
-                  }}
-                >
-                  {spec.protocol}
-                </div>
-
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--text-muted)',
-                    lineHeight: 1.35,
-                  }}
-                >
-                  {spec.scopeNote}
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingTop: 6,
-                    borderTop: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                    EQUAL-CLASS SPI
-                  </span>
-                  {isMaterialized ? (
-                    <StatusPill status="ACTIVE" tone="nominal" dot />
-                  ) : isSelected ? (
-                    <StatusPill status="SELECTED" tone="info" />
-                  ) : (
-                    <StatusPill status="STANDBY" tone="neutral" />
-                  )}
-                </div>
+                <Globe size={11} />
+                <span>{spec.label}</span>
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </PanelCard>
 
-      {/* Middle Split: Left = S11/S10 Conformance & 8-Domain Grid | Right = S13 MigrationParityCertificate */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 1fr)',
-          gap: 'var(--space-4)',
-          alignItems: 'stretch',
-        }}
+        <button
+          type="button"
+          className={`oc-btn oc-btn--sm ${isPipelineStaleForSelection ? 'oc-btn--cta' : 'oc-btn--primary'}`}
+          disabled={isBusy}
+          onClick={() => void handleRunPipeline(selectedAdapter)}
+        >
+          {busyAction === 'run-pipeline' ? <RefreshCw size={12} /> : <Play size={12} />}
+          <span>
+            {busyAction === 'run-pipeline'
+              ? `Importing ${selectedLabel}…`
+              : `Import & Verify ${selectedLabel}`}
+          </span>
+        </button>
+      </div>
+
+      {/* Step 2: Verification Summary (Compact Status Card + Disclosure) */}
+      <PanelCard
+        title={`2. Verification Summary · ${migration.selected_adapter.toUpperCase()}`}
+        subtitle={`${conformance.node_count} items imported in safe read-only mode`}
+        actions={
+          <StatusPill
+            status={parityCert.overall_verdict === 'PASS' ? 'Verified' : parityCert.overall_verdict}
+            tone={verdictTone(parityCert.overall_verdict)}
+            dot
+          />
+        }
       >
-        {/* Middle Left — S11 Zero-Privilege SPI Conformance & S10 8-Domain Coverage */}
-        <PanelCard
-          title="S11 Zero-Privilege SPI Conformance & S10 8-Domain Coverage"
-          subtitle={`Adapter: ${conformance.adapter_id}`}
-          actions={
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <StatusPill
-              status={conformance.passed ? 'CONFORMANT' : 'NON-CONFORMANT'}
-              tone={conformance.passed ? 'nominal' : 'critical'}
+              status={conformance.read_only_safety_passed ? 'Read-Only Safe ✓' : 'Read-Only Warning'}
+              tone={conformance.read_only_safety_passed ? 'nominal' : 'critical'}
               dot
             />
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* 8-Domain Status Grid */}
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 8,
-                }}
-              >
-                <span className="oc-section-label">S10 IR 8-DOMAIN COVERAGE MATRIX</span>
-                {sideEffectsStatus ? (
-                  <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                    SIDE_EFFECTS AUDIT: <strong style={{ color: 'var(--status-nominal)' }}>{sideEffectsStatus}</strong>
-                  </span>
-                ) : null}
-              </div>
+            <StatusPill status="8/8 Domains ✓" tone="nominal" dot />
+            <StatusPill
+              status={parityCert.overall_verdict === 'PASS' ? 'Parity Certified ✓' : `Parity: ${parityCert.overall_verdict}`}
+              tone={verdictTone(parityCert.overall_verdict)}
+              dot
+            />
+            <StatusPill
+              status={`${conformance.quarantined_count} Quarantined`}
+              tone={conformance.quarantined_count > 0 ? 'caution' : 'nominal'}
+            />
+          </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  gap: 8,
-                }}
-              >
+          <Disclosure
+            label="Inspect Audit Details, Quarantined Items & Certificate"
+            summary="8-domain matrix, isolated side-effects & TCB seal"
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
                 {EIGHT_DOMAINS.map((domain) => {
                   const status = resolveDomainStatus(conformance.domain_coverage, domain.keys);
                   return (
                     <div
                       key={domain.id}
                       style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                        padding: '8px 8px',
-                        backgroundColor: 'var(--bg-inset)',
+                        padding: '7px 9px',
+                        backgroundColor: 'var(--bg-panel)',
                         border: '1px solid var(--border-hairline)',
                         borderRadius: 'var(--radius-xs)',
-                        minWidth: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
                       }}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          flexWrap: 'wrap',
-                          gap: 4,
-                          minWidth: 0,
-                        }}
-                      >
-                        <span
-                          className="oc-mono"
-                          style={{
-                            fontSize: 9.5,
-                            fontWeight: 600,
-                            color: 'var(--text-primary)',
-                            letterSpacing: '0.01em',
-                          }}
-                          title={domain.label}
-                        >
-                          {domain.label}
-                        </span>
-                        <StatusPill status={status} />
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 10.5,
-                          color: 'var(--text-muted)',
-                          lineHeight: 1.35,
-                        }}
-                        title={domain.description}
-                      >
-                        {domain.description}
-                      </div>
+                      <span className="oc-mono" style={{ fontSize: 10, fontWeight: 600 }}>
+                        {domain.label}
+                      </span>
+                      <StatusPill status={status} />
                     </div>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Invariant & Telemetry Readouts */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                gap: 8,
-                paddingTop: 10,
-                borderTop: '1px solid var(--border-hairline)',
-              }}
-            >
-              <div
-                style={{
-                  padding: '8px 10px',
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <div className="oc-section-label" style={{ marginBottom: 4 }}>
-                  DETERMINISM
-                </div>
-                <StatusPill
-                  status={conformance.determinism_check_passed ? 'PASS' : 'FAIL'}
-                  dot
-                />
-              </div>
-
-              <div
-                style={{
-                  padding: '8px 10px',
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <div className="oc-section-label" style={{ marginBottom: 4 }}>
-                  READ-ONLY SAFETY
-                </div>
-                <StatusPill
-                  status={conformance.read_only_safety_passed ? 'PASS' : 'FAIL'}
-                  dot
-                />
-              </div>
-
-              <div
-                style={{
-                  padding: '8px 10px',
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <div className="oc-section-label" style={{ marginBottom: 4 }}>
-                  VENDOR LEAKAGE
-                </div>
-                <StatusPill
-                  status={conformance.zero_vendor_leakage_passed ? 'CLEAN' : 'LEAK'}
-                  tone={conformance.zero_vendor_leakage_passed ? 'nominal' : 'critical'}
-                  dot
-                />
-              </div>
-
-              <div
-                style={{
-                  padding: '8px 10px',
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <div className="oc-section-label" style={{ marginBottom: 4 }}>
-                  LIFTED NODES
-                </div>
-                <div
-                  className="oc-mono oc-tabular"
-                  style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}
-                >
-                  {conformance.node_count}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowQuarantineDetails((prev) => !prev)}
-                aria-expanded={showQuarantineDetails}
-                style={{
-                  padding: '8px 10px',
-                  textAlign: 'left',
-                  backgroundColor: 'var(--bg-inset)',
-                  border:
-                    conformance.quarantined_count > 0 || certWaivers.length > 0
-                      ? '1px solid var(--status-caution-border)'
-                      : '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-xs)',
-                  cursor: 'pointer',
-                }}
-                title="Inspect isolated side-effects and parity waivers"
-              >
-                <div
-                  className="oc-section-label"
-                  style={{
-                    marginBottom: 4,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 4,
-                  }}
-                >
-                  <span>QUARANTINED</span>
-                  <span style={{ color: 'var(--status-caution)', fontSize: 9 }}>
-                    {showQuarantineDetails ? '▴' : '▾'}
+              {quarantinedItems.length > 0 || certWaivers.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="oc-section-label">
+                    Quarantined Side-Effects ({quarantinedItems.length}) &amp; Waivers ({certWaivers.length})
                   </span>
+                  {quarantinedItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="oc-mono"
+                      style={{
+                        padding: '6px 9px',
+                        backgroundColor: 'var(--bg-panel)',
+                        border: '1px solid var(--status-caution-border)',
+                        borderRadius: 'var(--radius-xs)',
+                        fontSize: 10.5,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ color: 'var(--status-caution)' }}>
+                        {item.id} · {item.reason}
+                      </span>
+                      <span style={{ color: 'var(--text-muted)' }}>{item.disposition}</span>
+                    </div>
+                  ))}
+                  {certWaivers.map((w) => (
+                    <div
+                      key={w.id}
+                      className="oc-mono"
+                      style={{
+                        padding: '6px 9px',
+                        backgroundColor: 'var(--bg-panel)',
+                        border: '1px solid var(--status-info-border)',
+                        borderRadius: 'var(--radius-xs)',
+                        fontSize: 10.5,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ color: '#93c5fd' }}>
+                        {w.id} ({w.plane}) · {w.reason}
+                      </span>
+                      <span style={{ color: 'var(--status-nominal)' }}>SIGNED WAIVER</span>
+                    </div>
+                  ))}
                 </div>
-                <div
-                  className="oc-mono oc-tabular"
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 700,
-                    color:
-                      conformance.quarantined_count > 0
-                        ? 'var(--status-caution)'
-                        : 'var(--status-nominal)',
-                  }}
-                >
-                  {conformance.quarantined_count}
+              ) : null}
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <StatusPill status={`Routing: ${parityCert.cert_routing}`} tone={verdictTone(parityCert.cert_routing)} />
+                  <StatusPill status={`Semantic: ${parityCert.cert_semantic}`} tone={verdictTone(parityCert.cert_semantic)} />
+                  <StatusPill status={`Behavior: ${parityCert.cert_behavior}`} tone={verdictTone(parityCert.cert_behavior)} />
                 </div>
-              </button>
-            </div>
-
-            {conformance.quarantined_count > 0 || certWaivers.length > 0 ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  padding: '8px 10px',
-                  backgroundColor: '#07080A',
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 'var(--radius-xs)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowQuarantineDetails((prev) => !prev)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    background: 'transparent',
-                    border: 'none',
-                    padding: 0,
-                    color: 'var(--text-primary)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 11,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                  aria-expanded={showQuarantineDetails}
-                >
-                  <span>
-                    Inspect Quarantined Side-Effects ({quarantinedItems.length}) &amp; Waivers (
-                    {certWaivers.length})
-                  </span>
-                  <span style={{ color: 'var(--status-caution)' }}>
-                    {showQuarantineDetails ? 'Hide ▴' : 'Inspect ▾'}
-                  </span>
-                </button>
-
-                {showQuarantineDetails ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
-                    {quarantinedItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="oc-mono"
-                        style={{
-                          padding: '6px 8px',
-                          backgroundColor: 'var(--bg-inset)',
-                          border: '1px solid var(--status-caution-border)',
-                          borderRadius: 'var(--radius-xs)',
-                          fontSize: 10.5,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ color: 'var(--status-caution)', fontWeight: 600 }}>
-                            {item.id} · {item.kind}
-                          </span>
-                          <span style={{ color: 'var(--text-muted)' }}>{item.disposition}</span>
-                        </div>
-                        <span style={{ color: 'var(--text-secondary)' }}>{item.reason}</span>
-                      </div>
-                    ))}
-                    {certWaivers.map((w) => (
-                      <div
-                        key={w.id}
-                        className="oc-mono"
-                        style={{
-                          padding: '6px 8px',
-                          backgroundColor: 'var(--bg-inset)',
-                          border: '1px solid var(--status-info-border)',
-                          borderRadius: 'var(--radius-xs)',
-                          fontSize: 10.5,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ color: '#93c5fd', fontWeight: 600 }}>
-                            {w.id} · {w.plane}
-                          </span>
-                          <span style={{ color: 'var(--status-nominal)' }}>SIGNED WAIVER</span>
-                        </div>
-                        <span style={{ color: 'var(--text-secondary)' }}>{w.reason}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
+                <DigestBadge digest={parityCert.digest_hex} label="CERT" head={6} tail={4} />
               </div>
-            ) : null}
-          </div>
-        </PanelCard>
-
-        {/* Middle Right — S13 TCB-Signed MigrationParityCertificate */}
-        <PanelCard
-          title="S13 TCB-Signed MigrationParityCertificate"
-          subtitle={parityCert.cert_id}
-          actions={
-            <StatusPill
-              status={parityCert.overall_verdict}
-              tone={verdictTone(parityCert.overall_verdict)}
-              dot
-            />
-          }
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {/* Custom SVG 3-Plane Convergence Diagram */}
-            <div
-              style={{
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-xs)',
-                padding: '10px 12px',
-              }}
-            >
-              <svg
-                viewBox="0 0 510 112"
-                width="100%"
-                height="112"
-                role="img"
-                aria-label="3-Plane Parity Certificate Verification Flow"
-                style={{ display: 'block' }}
-              >
-                {/* Connectors from 3 planes to TCB Certificate Seal */}
-                <path
-                  d="M 142 22 L 236 22 L 264 56"
-                  fill="none"
-                  stroke={verdictTone(parityCert.cert_routing) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  strokeWidth="1.4"
-                  strokeOpacity="0.7"
-                />
-                <path
-                  d="M 142 56 L 264 56"
-                  fill="none"
-                  stroke={verdictTone(parityCert.cert_semantic) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  strokeWidth="1.4"
-                  strokeOpacity="0.7"
-                />
-                <path
-                  d="M 142 90 L 236 90 L 264 56"
-                  fill="none"
-                  stroke={verdictTone(parityCert.cert_behavior) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  strokeWidth="1.4"
-                  strokeOpacity="0.7"
-                />
-
-                {/* Plane 1: Routing */}
-                <rect
-                  x="6"
-                  y="8"
-                  width="136"
-                  height="28"
-                  rx="2"
-                  fill="#0F1115"
-                  stroke="rgba(255,255,255,0.14)"
-                />
-                <text
-                  x="14"
-                  y="25"
-                  fill="#F4F4F5"
-                  fontSize="10.5"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="600"
-                >
-                  Cert_Routing
-                </text>
-                <text
-                  x="134"
-                  y="25"
-                  textAnchor="end"
-                  fill={verdictTone(parityCert.cert_routing) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  fontSize="10"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                >
-                  {parityCert.cert_routing}
-                </text>
-
-                {/* Plane 2: Semantic */}
-                <rect
-                  x="6"
-                  y="42"
-                  width="136"
-                  height="28"
-                  rx="2"
-                  fill="#0F1115"
-                  stroke="rgba(255,255,255,0.14)"
-                />
-                <text
-                  x="14"
-                  y="59"
-                  fill="#F4F4F5"
-                  fontSize="10.5"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="600"
-                >
-                  Cert_Semantic
-                </text>
-                <text
-                  x="134"
-                  y="59"
-                  textAnchor="end"
-                  fill={verdictTone(parityCert.cert_semantic) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  fontSize="10"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                >
-                  {parityCert.cert_semantic}
-                </text>
-
-                {/* Plane 3: Behavior */}
-                <rect
-                  x="6"
-                  y="76"
-                  width="136"
-                  height="28"
-                  rx="2"
-                  fill="#0F1115"
-                  stroke="rgba(255,255,255,0.14)"
-                />
-                <text
-                  x="14"
-                  y="93"
-                  fill="#F4F4F5"
-                  fontSize="10.5"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="600"
-                >
-                  Cert_Behavior
-                </text>
-                <text
-                  x="134"
-                  y="93"
-                  textAnchor="end"
-                  fill={verdictTone(parityCert.cert_behavior) === 'nominal' ? '#10B981' : '#F59E0B'}
-                  fontSize="10"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                >
-                  {parityCert.cert_behavior}
-                </text>
-
-                {/* TCB Certificate Node */}
-                <rect
-                  x="264"
-                  y="24"
-                  width="238"
-                  height="64"
-                  rx="2"
-                  fill="#161920"
-                  stroke={verdictTone(parityCert.overall_verdict) === 'nominal' ? 'rgba(16,185,129,0.45)' : 'rgba(245,158,11,0.45)'}
-                />
-                <text
-                  x="276"
-                  y="44"
-                  fill="#9CA3AF"
-                  fontSize="9.5"
-                  fontFamily="var(--font-mono)"
-                >
-                  ED25519 · TCB SEALED
-                </text>
-                <text
-                  x="276"
-                  y="62"
-                  fill="#F4F4F5"
-                  fontSize="11"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                >
-                  VERDICT: {parityCert.overall_verdict}
-                </text>
-                <text
-                  x="276"
-                  y="77"
-                  fill="#6B7280"
-                  fontSize="9.5"
-                  fontFamily="var(--font-mono)"
-                >
-                  {parityCert.digest_hex.slice(0, 16)}…
-                </text>
-              </svg>
             </div>
+          </Disclosure>
+        </div>
+      </PanelCard>
 
-            {/* 3-Plane Detailed Breakdown Rows */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {[
-                {
-                  plane: 'Cert_Routing',
-                  desc: 'Canonical URL parity, redirect map & 404 corpus bounds',
-                  verdict: parityCert.cert_routing,
-                },
-                {
-                  plane: 'Cert_Semantic',
-                  desc: 'S10 IR schema, entity & experience policy hash equivalence',
-                  verdict: parityCert.cert_semantic,
-                },
-                {
-                  plane: 'Cert_Behavior',
-                  desc: 'Side-effect quarantine & read-only replay invariants',
-                  verdict: parityCert.cert_behavior,
-                },
-              ].map((row) => (
-                <div
-                  key={row.plane}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '7px 10px',
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-xs)',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-                    <span className="oc-mono" style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
-                      {row.plane}
-                    </span>
-                    <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{row.desc}</span>
-                  </div>
-                  <StatusPill status={row.verdict} tone={verdictTone(row.verdict)} dot />
-                </div>
-              ))}
-            </div>
-
-            {/* Signed Certificate Digest */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                paddingTop: 8,
-                borderTop: '1px solid var(--border-hairline)',
-              }}
-            >
-              <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Signed Certificate Digest
-              </span>
-              <DigestBadge digest={parityCert.digest_hex} label="BLAKE3" head={8} tail={8} />
-            </div>
-          </div>
-        </PanelCard>
-      </div>
-
-      {/* Bottom — S20 Edge Strangler CutoverFSM & Sub-Second Rollback Stage */}
+      {/* Step 3: Shift Live Traffic (Focused Control Card) */}
       <PanelCard
-        title="S20 Edge Strangler CutoverFSM & Sub-Second Rollback"
-        subtitle={`Session: ${cutover.session_id}`}
+        title="3. Shift Live Traffic"
+        subtitle="Gradually move visitors to ObjectCore with instant fallback"
         actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {cutoverVisual.drainActive ? (
-              <StatusPill status="LEGACY DRAIN READ-ONLY" tone="caution" dot />
-            ) : null}
-            <StatusPill
-              status={cutover.stage}
-              tone={cutoverStageTone(cutover.stage)}
-              pulse={cutover.stage === 'ROLLED_BACK'}
-              dot={cutover.stage !== 'ROLLED_BACK'}
-            />
-          </div>
+          <StatusPill
+            status={
+              cutover.last_rollback_ms !== null
+                ? `Rollback ${cutover.last_rollback_ms}ms (< 1s SLA)`
+                : 'Rollback Ready (< 1s SLA)'
+            }
+            tone="nominal"
+          />
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Visual Pipeline Stepper SVG + ROLLED_BACK Branch */}
-          <div
-            style={{
-              backgroundColor: 'var(--bg-inset)',
-              border: '1px solid var(--border-hairline)',
-              borderRadius: 'var(--radius-xs)',
-              padding: '12px 14px',
-            }}
-          >
-            <svg
-              viewBox="0 0 1120 154"
-              width="100%"
-              height="154"
-              role="img"
-              aria-label="S20 Edge Strangler CutoverFSM Pipeline"
-              style={{ display: 'block' }}
-            >
-              {/* Main forward edges */}
-              {CUTOVER_NODES.slice(0, -1).map((node, idx) => {
-                const x1 = 196 + idx * 224;
-                const x2 = 236 + idx * 224;
-                const reached = !cutoverVisual.rolledBack && idx < cutoverVisual.activeIndex;
-                return (
-                  <g key={`edge-${node.id}`}>
-                    <line
-                      x1={x1}
-                      y1="44"
-                      x2={x2}
-                      y2="44"
-                      stroke={reached ? '#10B981' : 'rgba(255,255,255,0.16)'}
-                      strokeWidth="1.6"
-                    />
-                    <polygon
-                      points={`${x2},44 ${x2 - 6},40 ${x2 - 6},48`}
-                      fill={reached ? '#10B981' : 'rgba(255,255,255,0.22)'}
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Emergency Rollback Orthogonal Branch from active cohorts to ROLLED_BACK */}
-              <path
-                d="M 328 74 L 328 120 L 412 120"
-                fill="none"
-                stroke={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.32)'}
-                strokeWidth={cutoverVisual.rolledBack ? '2' : '1.2'}
-                strokeDasharray={cutoverVisual.rolledBack ? undefined : '4 3'}
-              />
-              <polygon
-                points="412,120 405,116 405,124"
-                fill={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.45)'}
-              />
-              <path
-                d="M 552 74 L 552 98"
-                fill="none"
-                stroke={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.32)'}
-                strokeWidth={cutoverVisual.rolledBack ? '2' : '1.2'}
-                strokeDasharray={cutoverVisual.rolledBack ? undefined : '4 3'}
-              />
-              <polygon
-                points="552,98 548,91 556,91"
-                fill={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.45)'}
-              />
-              <path
-                d="M 776 74 L 776 120 L 692 120"
-                fill="none"
-                stroke={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.32)'}
-                strokeWidth={cutoverVisual.rolledBack ? '2' : '1.2'}
-                strokeDasharray={cutoverVisual.rolledBack ? undefined : '4 3'}
-              />
-              <polygon
-                points="692,120 699,116 699,124"
-                fill={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.45)'}
-              />
-
-              {/* Forward 5 Pipeline Nodes */}
-              {CUTOVER_NODES.map((node, idx) => {
-                const x = 12 + idx * 224;
-                const isActive = !cutoverVisual.rolledBack && idx === cutoverVisual.activeIndex;
-                const isPast = !cutoverVisual.rolledBack && idx < cutoverVisual.activeIndex;
-                const isHovered = hoveredCutoverNode === node.id;
-
-                const strokeColor = isActive
-                  ? '#3B82F6'
-                  : isPast
-                    ? '#10B981'
-                    : isHovered
-                      ? 'rgba(255,255,255,0.3)'
-                      : 'rgba(255,255,255,0.12)';
-                const fillColor = isActive
-                  ? 'rgba(59,130,246,0.12)'
-                  : isPast
-                    ? 'rgba(16,185,129,0.08)'
-                    : '#0F1115';
-
-                return (
-                  <g
-                    key={node.id}
-                    onMouseEnter={() => setHoveredCutoverNode(node.id)}
-                    onMouseLeave={() => setHoveredCutoverNode(null)}
-                    style={{ cursor: 'default' }}
-                  >
-                    <rect
-                      x={x}
-                      y="14"
-                      width="184"
-                      height="60"
-                      rx="2"
-                      fill={fillColor}
-                      stroke={strokeColor}
-                      strokeWidth={isActive ? '1.6' : '1'}
-                    />
-                    <text
-                      x={x + 12}
-                      y="33"
-                      fill={isActive ? '#93C5FD' : isPast ? '#10B981' : '#9CA3AF'}
-                      fontSize="10"
-                      fontFamily="var(--font-mono)"
-                      fontWeight="600"
-                    >
-                      0{idx + 1} · {node.pct}
-                    </text>
-                    <text
-                      x={x + 12}
-                      y="49"
-                      fill="#F4F4F5"
-                      fontSize="11.5"
-                      fontFamily="var(--font-mono)"
-                      fontWeight="700"
-                    >
-                      {node.label}
-                    </text>
-                    <text
-                      x={x + 12}
-                      y="64"
-                      fill="#6B7280"
-                      fontSize="9.5"
-                      fontFamily="var(--font-sans)"
-                    >
-                      {isActive && cutoverVisual.drainActive
-                        ? 'LEGACY_DRAIN_READONLY'
-                        : node.sublabel}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* ROLLED_BACK Branch Node */}
-              <g
-                onMouseEnter={() => setHoveredCutoverNode('ROLLED_BACK')}
-                onMouseLeave={() => setHoveredCutoverNode(null)}
-              >
-                <rect
-                  x="412"
-                  y="98"
-                  width="280"
-                  height="44"
-                  rx="2"
-                  fill={cutoverVisual.rolledBack ? 'rgba(239,68,68,0.16)' : '#0F1115'}
-                  stroke={
-                    cutoverVisual.rolledBack
-                      ? '#EF4444'
-                      : hoveredCutoverNode === 'ROLLED_BACK'
-                        ? 'rgba(239,68,68,0.5)'
-                        : 'rgba(239,68,68,0.28)'
-                  }
-                  strokeWidth={cutoverVisual.rolledBack ? '1.6' : '1'}
-                />
-                <text
-                  x="426"
-                  y="116"
-                  fill={cutoverVisual.rolledBack ? '#EF4444' : '#9CA3AF'}
-                  fontSize="11"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="700"
-                >
-                  ROLLED_BACK (SUB-SECOND ABORT)
-                </text>
-                <text
-                  x="426"
-                  y="131"
-                  fill="#6B7280"
-                  fontSize="9.5"
-                  fontFamily="var(--font-mono)"
-                >
-                  {cutover.last_rollback_ms !== null
-                    ? `MEASURED LATENCY: ${cutover.last_rollback_ms} ms (< 1000ms SLA)`
-                    : 'INSTANT LEGACY ORIGIN RESTORE · < 1000ms SLA'}
-                </text>
-              </g>
-            </svg>
-          </div>
-
-          {/* Live Traffic Bar + Telemetry Metrics Grid */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1.85fr) repeat(3, minmax(0, 0.65fr))',
-              gap: 10,
-              alignItems: 'stretch',
-            }}
-          >
-            {/* Traffic Percentage Bar */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 8,
-                padding: '10px 12px',
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-xs)',
-                minWidth: 0,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <span className="oc-section-label">EDGE STRANGLER TRAFFIC SPLIT</span>
-                <span
-                  className="oc-mono oc-tabular"
-                  style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}
-                >
-                  <span style={{ color: 'var(--status-nominal)' }}>
-                    {cutover.traffic_pct}% OBJECTCORE
-                  </span>
-                  <span style={{ color: 'var(--text-muted)' }}> · </span>
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    {100 - cutover.traffic_pct}% LEGACY
-                  </span>
-                </span>
-              </div>
-
-              <div
-                role="progressbar"
-                aria-valuenow={cutover.traffic_pct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="ObjectCore cutover traffic percentage"
-                style={{
-                  height: 10,
-                  width: '100%',
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-hairline)',
-                  borderRadius: 2,
-                  overflow: 'hidden',
-                }}
-              >
+          {/* Clean 5-Step Progress Track */}
+          <div className="oc-step-track" aria-label="Traffic shift steps">
+            {CUTOVER_STEPS.map((step, idx) => {
+              const isPast = !cutoverVisual.rolledBack && idx < cutoverVisual.activeIndex;
+              const isActive = !cutoverVisual.rolledBack && idx === cutoverVisual.activeIndex;
+              return (
                 <div
-                  style={{
-                    height: '100%',
-                    width: `${Math.max(0, Math.min(100, cutover.traffic_pct))}%`,
-                    backgroundColor: cutoverVisual.rolledBack
-                      ? 'var(--status-critical)'
-                      : 'var(--status-nominal)',
-                    transition: 'width var(--transition-panel)',
-                  }}
-                />
-              </div>
-
-              <div
-                className="oc-mono"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  fontSize: 10.5,
-                  color: 'var(--text-muted)',
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  style={{
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                  title={cutover.fsm_history.join(' → ')}
+                  key={step.id}
+                  className={`oc-step-node ${isPast ? 'is-done' : isActive ? 'is-active' : ''}`}
                 >
-                  TRACE: {cutover.fsm_history.join(' → ')}
-                </span>
-                <span style={{ flexShrink: 0 }}>
-                  SHADOW Δ: {cutover.shadow_error_delta_bps} bps
-                </span>
-              </div>
-            </div>
+                  <span>{step.label}</span>
+                </div>
+              );
+            })}
+          </div>
 
-            {/* CDC Synced Count */}
+          {/* Large Traffic Split Bar */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
+              <span className="oc-mono" style={{ fontWeight: 700, color: 'var(--status-nominal)' }}>
+                {cutover.traffic_pct}% ObjectCore
+              </span>
+              <span className="oc-mono" style={{ color: 'var(--text-muted)' }}>
+                {100 - cutover.traffic_pct}% Legacy Site
+              </span>
+            </div>
             <div
+              role="progressbar"
+              aria-valuenow={cutover.traffic_pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
+                height: 10,
+                width: '100%',
                 backgroundColor: 'var(--bg-inset)',
                 border: '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-xs)',
+                borderRadius: 2,
+                overflow: 'hidden',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="oc-section-label">CDC SYNCED</span>
-                <Database size={12} style={{ color: 'var(--status-info)' }} />
-              </div>
               <div
-                className="oc-mono oc-tabular"
-                style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)' }}
-              >
-                {cutover.cdc_synced_count}
-              </div>
-              <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                WATERMARK DELTA BATCHES
-              </span>
-            </div>
-
-            {/* Measured Rollback Latency */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                backgroundColor: 'var(--bg-inset)',
-                border:
-                  cutover.last_rollback_ms !== null && cutover.last_rollback_ms < 1000
-                    ? '1px solid var(--status-nominal-border)'
-                    : '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-xs)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="oc-section-label">ROLLBACK LATENCY</span>
-                <Activity
-                  size={12}
-                  style={{
-                    color:
-                      cutover.last_rollback_ms !== null && cutover.last_rollback_ms < 1000
-                        ? 'var(--status-nominal)'
-                        : 'var(--text-muted)',
-                  }}
-                />
-              </div>
-              <div
-                className="oc-mono oc-tabular"
                 style={{
-                  fontSize: 20,
-                  fontWeight: 700,
-                  color:
-                    cutover.last_rollback_ms === null
-                      ? 'var(--text-secondary)'
-                      : cutover.last_rollback_ms < 1000
-                        ? 'var(--status-nominal)'
-                        : 'var(--status-critical)',
+                  height: '100%',
+                  width: `${Math.max(0, Math.min(100, cutover.traffic_pct))}%`,
+                  backgroundColor: cutoverVisual.rolledBack
+                    ? 'var(--status-critical)'
+                    : 'var(--status-nominal)',
+                  transition: 'width 180ms ease',
                 }}
-              >
-                {cutover.last_rollback_ms !== null ? `${cutover.last_rollback_ms} ms` : '— ms'}
-              </div>
-              <span
-                className="oc-mono"
-                style={{
-                  fontSize: 10,
-                  color:
-                    cutover.last_rollback_ms !== null && cutover.last_rollback_ms < 1000
-                      ? 'var(--status-nominal)'
-                      : 'var(--text-muted)',
-                }}
-              >
-                {cutover.last_rollback_ms !== null && cutover.last_rollback_ms < 1000
-                  ? 'PASS · < 1000ms SLA'
-                  : 'TARGET < 1000ms SLA'}
-              </span>
-            </div>
-
-            {/* Stage & Lock Summary */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-xs)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="oc-section-label">FSM AUTHORITY</span>
-                {cutover.stage === 'DECOMMISSIONED' ? (
-                  <Lock size={12} style={{ color: 'var(--status-nominal)' }} />
-                ) : (
-                  <ShieldCheck size={12} style={{ color: 'var(--status-info)' }} />
-                )}
-              </div>
-              <div
-                className="oc-mono"
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: 'var(--text-primary)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-                title={cutover.stage}
-              >
-                {cutover.stage}
-              </div>
-              <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                {isTerminalStage ? 'TERMINAL · RE-RUN ABOVE' : 'DUAL-ORIGIN ARMED'}
-              </span>
+              />
             </div>
           </div>
 
-          {/* Action Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-              paddingTop: 10,
-              borderTop: '1px solid var(--border-hairline)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`oc-btn ${isShadowStepNext ? 'oc-btn--cta' : ''}`}
-                disabled={isBusy || isTerminalStage}
-                onClick={() => void handleCutoverAction('shadow')}
-              >
-                <Layers size={13} />
-                <span>
-                  {busyAction === 'cutover:shadow' ? 'Starting Shadow Test…' : '1. Start Shadow Test (0%)'}
-                </span>
-              </button>
+          {/* Focused Action Row: Single Smart Primary CTA + Rollback */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <button
+              type="button"
+              className="oc-btn oc-btn--cta"
+              disabled={isBusy}
+              onClick={primaryCutoverButton.onClick}
+            >
+              <PrimaryIcon size={13} />
+              <span>{primaryCutoverButton.label}</span>
+            </button>
 
-              <button
-                type="button"
-                className={`oc-btn ${isAdvanceStepNext ? 'oc-btn--cta' : 'oc-btn--primary'}`}
-                disabled={isBusy || isTerminalStage || cutover.stage === 'LEGACY_DRAIN_READONLY'}
-                onClick={() => void handleCutoverAction('advance')}
-              >
-                <ArrowRight size={13} />
-                <span>
-                  {busyAction === 'cutover:advance' ? 'Shifting Traffic…' : '2. Shift Next Cohort'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className={`oc-btn ${isDecommissionStepNext ? 'oc-btn--cta' : 'oc-btn--nominal'}`}
-                disabled={isBusy || isTerminalStage}
-                onClick={() => void handleCutoverAction('decommission')}
-              >
-                <CheckCircle2 size={13} />
-                <span>
-                  {busyAction === 'cutover:decommission'
-                    ? 'Retiring Legacy…'
-                    : '3. Retire Legacy Site'}
-                </span>
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {isTerminalStage ? (
-                <button
-                  type="button"
-                  className="oc-btn"
-                  disabled={isBusy}
-                  onClick={() => void handleRunPipeline(selectedAdapter)}
-                >
-                  <RefreshCw size={13} />
-                  <span>Reset Fresh Cutover Session</span>
-                </button>
-              ) : null}
-
+            {!isTerminalStage ? (
               <button
                 type="button"
                 className="oc-btn oc-btn--danger"
-                disabled={isBusy || isTerminalStage}
+                disabled={isBusy}
                 onClick={() => void handleCutoverAction('rollback')}
               >
-                {busyAction === 'cutover:rollback' ? (
-                  <RefreshCw size={13} />
-                ) : (
-                  <RotateCcw size={13} />
-                )}
+                <RotateCcw size={13} />
                 <span>
-                  {busyAction === 'cutover:rollback'
-                    ? 'Rolling Back…'
-                    : 'Instant Rollback (< 1s)'}
+                  {busyAction === 'cutover:rollback' ? 'Rolling Back…' : 'Instant Rollback (< 1s)'}
                 </span>
               </button>
-            </div>
+            ) : null}
           </div>
 
-          {!conformance.passed ? (
-            <div
-              className="oc-mono"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 11,
-                color: 'var(--status-critical)',
-              }}
-            >
-              <XCircle size={13} />
-              <span>SPI conformance gate failed; parity certification blocked.</span>
-            </div>
-          ) : null}
-          {conformance.passed && parityCert.overall_verdict === 'PASS' ? (
-            <div
-              className="oc-mono"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                fontSize: 11,
-                color: 'var(--text-muted)',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <FileCheck2 size={12} style={{ color: 'var(--status-nominal)' }} />
-                <span>
-                  S13 parity certificate bound to S20 cutover session; zero-privilege SPI enforced.
+          {/* Disclosure: Pipeline Graph & Telemetry */}
+          <Disclosure
+            label="Pipeline Graph & Telemetry"
+            summary="Cutover state machine, CDC sync count & trace"
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <svg viewBox="0 0 1120 132" width="100%" height="128" role="img" aria-label="Edge Strangler Cutover State Machine" style={{ display: 'block' }}>
+                {CUTOVER_STEPS.slice(0, -1).map((node, idx) => {
+                  const x1 = 196 + idx * 224;
+                  const x2 = 236 + idx * 224;
+                  const reached = !cutoverVisual.rolledBack && idx < cutoverVisual.activeIndex;
+                  return (
+                    <line
+                      key={node.id}
+                      x1={x1}
+                      y1="40"
+                      x2={x2}
+                      y2="40"
+                      stroke={reached ? '#10B981' : 'rgba(255,255,255,0.16)'}
+                      strokeWidth="1.6"
+                    />
+                  );
+                })}
+                {CUTOVER_STEPS.map((node, idx) => {
+                  const x = 12 + idx * 224;
+                  const isActive = !cutoverVisual.rolledBack && idx === cutoverVisual.activeIndex;
+                  const isPast = !cutoverVisual.rolledBack && idx < cutoverVisual.activeIndex;
+                  return (
+                    <g key={node.id}>
+                      <rect
+                        x={x}
+                        y="12"
+                        width="184"
+                        height="54"
+                        rx="2"
+                        fill={isActive ? 'rgba(59,130,246,0.12)' : isPast ? 'rgba(16,185,129,0.08)' : '#0F1115'}
+                        stroke={isActive ? '#3B82F6' : isPast ? '#10B981' : 'rgba(255,255,255,0.12)'}
+                      />
+                      <text x={x + 12} y="32" fill={isActive ? '#93C5FD' : isPast ? '#10B981' : '#9CA3AF'} fontSize="10" fontFamily="var(--font-mono)" fontWeight="600">
+                        0{idx + 1} · {node.pct}
+                      </text>
+                      <text x={x + 12} y="50" fill="#F4F4F5" fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">
+                        {node.svgLabel}
+                      </text>
+                    </g>
+                  );
+                })}
+                <rect
+                  x="412"
+                  y="84"
+                  width="296"
+                  height="38"
+                  rx="2"
+                  fill={cutoverVisual.rolledBack ? 'rgba(239,68,68,0.16)' : '#0F1115'}
+                  stroke={cutoverVisual.rolledBack ? '#EF4444' : 'rgba(239,68,68,0.32)'}
+                />
+                <text x="560" y="107" textAnchor="middle" fill={cutoverVisual.rolledBack ? '#EF4444' : '#9CA3AF'} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">
+                  ROLLED_BACK · {cutover.last_rollback_ms !== null ? `${cutover.last_rollback_ms} ms` : '< 1000 ms SLA'}
+                </text>
+              </svg>
+
+              <div className="oc-mono" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, fontSize: 11, color: 'var(--text-secondary)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Database size={12} style={{ color: 'var(--status-info)' }} />
+                  CDC Synced: {cutover.cdc_synced_count} batches
                 </span>
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Cpu size={12} />
-                <span>Bitemporal Commit Guarded</span>
-              </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Activity size={12} style={{ color: 'var(--status-nominal)' }} />
+                  Shadow Delta: {cutover.shadow_error_delta_bps} bps
+                </span>
+                <span>Trace: {cutover.fsm_history.join(' → ')}</span>
+              </div>
             </div>
-          ) : null}
+          </Disclosure>
         </div>
       </PanelCard>
     </div>

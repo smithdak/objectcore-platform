@@ -11,8 +11,6 @@ export interface TopTelemetryRibbonProps {
   onTripBreaker?: (reason?: string) => void | Promise<void>;
   onResetBreaker?: () => void | Promise<void>;
   onNavigate?: (view: WorkbenchViewId) => void;
-  showSpecs?: boolean;
-  onToggleSpecs?: () => void;
   busy?: boolean;
 }
 
@@ -69,8 +67,6 @@ export function TopTelemetryRibbon({
   onTripBreaker,
   onResetBreaker,
   onNavigate,
-  showSpecs = false,
-  onToggleSpecs,
   busy = false,
 }: TopTelemetryRibbonProps) {
   const [openPopover, setOpenPopover] = useState<'tcb' | 'brlc' | 'breaker' | null>(null);
@@ -206,10 +202,7 @@ export function TopTelemetryRibbon({
             />
             <circle cx="12" cy="12" r="1.6" fill="#3B82F6" />
           </svg>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-            <span className="oc-brand-wordmark">OBJECTCORE</span>
-            {showSpecs ? <span className="oc-brand-sub">L0–L4</span> : null}
-          </div>
+          <span className="oc-brand-wordmark">OBJECTCORE</span>
         </div>
 
         <div ref={tcbRef} style={{ position: 'relative' }}>
@@ -249,6 +242,12 @@ export function TopTelemetryRibbon({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11.5 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Transaction</span>
+                  <span className="oc-mono" style={{ color: 'var(--text-primary)' }}>
+                    #{String(snapshot.tx_counter).padStart(5, '0')}
+                  </span>
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Genesis Root</span>
                   <span className="oc-mono" style={{ color: 'var(--text-primary)' }}>
@@ -291,7 +290,6 @@ export function TopTelemetryRibbon({
             aria-label="Open 4D BRLC Lattice Coordinate selector"
             title="Switch active market, language, and channel"
           >
-            <span style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 600 }}>Region</span>
             <span style={{ color: '#93c5fd' }}>
               {snapshot.coord.region} · {snapshot.coord.locale}
             </span>
@@ -481,15 +479,8 @@ export function TopTelemetryRibbon({
         </div>
       </div>
 
-      {/* Right: Optional TX Counter + Clickable Autonomy + Kill Switch + Specs Toggle */}
+      {/* Right: Clickable Autonomy + Kill Switch */}
       <div className="oc-ribbon-group">
-        {showSpecs ? (
-          <div className="oc-tx-counter" title="Monotonic Bitemporal Lattice TX Counter">
-            <span style={{ color: 'var(--text-muted)' }}>TX</span>
-            <strong>#{String(snapshot.tx_counter).padStart(5, '0')}</strong>
-          </div>
-        ) : null}
-
         <button
           type="button"
           className="oc-autonomy-chip"
@@ -499,9 +490,6 @@ export function TopTelemetryRibbon({
         >
           <span>Autonomy:</span>
           <span>{snapshot.autonomy_tier}</span>
-          {showSpecs ? (
-            <span style={{ opacity: 0.65, fontSize: 10 }}>/ {snapshot.autonomy_ceiling}</span>
-          ) : null}
         </button>
 
         <div ref={breakerRef} style={{ position: 'relative' }}>
@@ -640,18 +628,6 @@ export function TopTelemetryRibbon({
             </div>
           ) : null}
         </div>
-
-        {onToggleSpecs ? (
-          <button
-            type="button"
-            className={`oc-btn oc-btn--xs oc-mono ${showSpecs ? 'oc-btn--cta' : ''}`}
-            onClick={onToggleSpecs}
-            title="Show or hide protocol transaction counters & engineering codes"
-            aria-pressed={showSpecs}
-          >
-            Specs
-          </button>
-        ) : null}
       </div>
     </header>
   );

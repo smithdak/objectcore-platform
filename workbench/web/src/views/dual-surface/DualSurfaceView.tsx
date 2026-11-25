@@ -10,11 +10,10 @@ import {
   Lock,
   ShieldAlert,
   ShieldCheck,
-  Terminal,
 } from 'lucide-react';
 import { setCoord, testEnvelope, WorkbenchApiError } from '../../api/client.js';
 import type { BrlcCoord, WorkbenchSnapshot } from '../../api/types.js';
-import { DigestBadge, StatusPill, ViewHeader } from '../../components/Primitives.js';
+import { DigestBadge, Disclosure, StatusPill, ViewHeader } from '../../components/Primitives.js';
 
 export interface DualSurfaceViewProps {
   snapshot: WorkbenchSnapshot;
@@ -35,7 +34,8 @@ interface AgentAffordanceLike {
 
 interface AgentClaimLike {
   claim_id?: string;
-  claim_digest?: { digest_hex?: string };
+  statement?: string;
+  polarity?: string;
   evidence_digests?: Array<{ digest_hex?: string }>;
 }
 
@@ -48,15 +48,15 @@ interface AgentPolicyGuardLike {
 
 const BRLC_PRESETS: ReadonlyArray<{ label: string; coord: BrlcCoord }> = [
   {
-    label: 'US · English · Web',
+    label: 'US · English',
     coord: { brand: 'objectcore.ai', region: 'US', locale: 'en-US', channel: 'human_web' },
   },
   {
-    label: 'EU · German · Agent MCP',
+    label: 'EU · German',
     coord: { brand: 'objectcore.ai', region: 'EU', locale: 'de-DE', channel: 'agent_mcp' },
   },
   {
-    label: 'JP · Japanese · API',
+    label: 'JP · Japanese',
     coord: { brand: 'objectcore.ai', region: 'JP', locale: 'ja-JP', channel: 'api_protocol' },
   },
 ];
@@ -192,12 +192,11 @@ export function DualSurfaceView({
 }: DualSurfaceViewProps) {
   const ds = snapshot.dual_surface;
   const [activeTab, setActiveTab] = useState<WireTab>('agent-ir');
+  const [feedMode, setFeedMode] = useState<'summary' | 'json'>('summary');
   const [copiedWire, setCopiedWire] = useState(false);
   const [selectedAffordanceId, setSelectedAffordanceId] = useState<string | null>(null);
   const [hoveredSvgNode, setHoveredSvgNode] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
-  const [showDigests, setShowDigests] = useState(false);
-  const [showPipeline, setShowPipeline] = useState(false);
   const [actionError, setActionError] = useState<{ code: string; message: string } | null>(null);
 
   const isBusy = busy || pendingAction !== null;
@@ -290,27 +289,14 @@ export function DualSurfaceView({
       });
     }
 
-    if (guards.length === 0) {
-      rows.push({
-        id: 'guard:default-policy',
-        dimension: 'POLICY_GUARD',
-        identifier: 'policy:dual-surface-parity',
-        humanBinding: `Autonomy ${snapshot.autonomy_tier} / Ceiling ${snapshot.autonomy_ceiling}`,
-        agentBinding: `Capability-Attenuated (${ds.coord.channel})`,
-        verified: ds.parity_passed,
-      });
-    }
-
     return rows;
   }, [
     agentIrTyped.claim_evidence_graph,
     agentIrTyped.policy_constraints,
     agentIrTyped.typed_capabilities,
     ds.claims,
-    ds.coord.channel,
     ds.human_render.affordances,
     ds.parity_passed,
-    snapshot.autonomy_ceiling,
     snapshot.autonomy_tier,
   ]);
 
@@ -330,7 +316,7 @@ export function DualSurfaceView({
       } else {
         setActionError({
           code: 'E_COORD_SWITCH_FAILED',
-          message: err instanceof Error ? err.message : 'Failed to project BRLC coordinate',
+          message: err instanceof Error ? err.message : 'Failed to switch region',
         });
       }
     } finally {
@@ -351,7 +337,7 @@ export function DualSurfaceView({
       } else {
         setActionError({
           code: 'E_ENVELOPE_TEST_FAILED',
-          message: err instanceof Error ? err.message : 'Failed to execute AgentActionEnvelope gate',
+          message: err instanceof Error ? err.message : 'Failed to verify agent action',
         });
       }
     } finally {
@@ -386,83 +372,34 @@ export function DualSurfaceView({
   const tokenEntries = Object.entries(ds.human_render.design_tokens);
   const lastEnv = ds.envelope_last_test;
 
+  const activeProtocolDesc =
+    activeTab === 'agent-ir'
+      ? 'Canonical JSON Schema · Typed capabilities & claims'
+      : activeTab === 'mcp'
+        ? 'Model Context Protocol · Tool & resource manifest'
+        : activeTab === 'a2a'
+          ? 'Agent-to-Agent Card · Discovery & auth endpoints'
+          : 'OCAP Binary · Compact signed transport frame';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <ViewHeader
-        index="03"
-        category="HUMAN & AGENT PREVIEW"
-        title="One Source → Web + AI"
-        description="One source of truth generates both a human-readable website and structured AI agent feeds at the same time — mathematically guaranteed to stay in sync."
+        title="Web + AI Preview"
+        description="Edit once to update both the human website and structured AI agent feeds in lockstep."
         right={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <StatusPill
-              status={ds.parity_passed ? 'SYNC GUARANTEED (1:1)' : 'SYNC MISMATCH'}
-              tone={ds.parity_passed ? 'nominal' : 'critical'}
-              dot
-            />
-            <button
-              type="button"
-              className="oc-btn oc-btn--xs"
-              onClick={() => {
-                const next = !(showPipeline || showDigests);
-                setShowPipeline(next);
-                setShowDigests(next);
-              }}
-              aria-expanded={showPipeline || showDigests}
-            >
-              <span>{showPipeline || showDigests ? 'Hide Pipeline & Hashes ▴' : 'Compiler Pipeline & Hashes ▾'}</span>
-            </button>
-          </div>
+          <StatusPill
+            status={ds.parity_passed ? '1:1 Synced' : 'Mismatch'}
+            tone={ds.parity_passed ? 'nominal' : 'critical'}
+            dot
+          />
         }
       />
 
-      {/* Top Compiler Control & Lowering Strip */}
-      <section className="oc-card" aria-label="Dual-Surface Compiler Header">
-        {showDigests ? (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 8,
-              padding: '9px 16px',
-              borderBottom: '1px solid var(--border-hairline)',
-              backgroundColor: 'rgba(255,255,255,0.015)',
-            }}
-          >
-            <div
-              className="oc-mono"
-              style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
-            >
-              {ds.coord.brand} × {ds.coord.region} × {ds.coord.locale} × {ds.coord.channel} · ROUTE{' '}
-              {ds.route_path} · {agentIrTyped.canonical_profile ?? 'OC-CANON-JSON-v1'}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <DigestBadge label="TX" digest={ds.tx_commit_hex} head={6} tail={4} />
-              <DigestBadge label="HumanIR" digest={ds.human_ir_digest_hex} head={6} tail={4} />
-              <DigestBadge label="AgentIR" digest={ds.agent_ir_digest_hex} head={6} tail={4} />
-              <DigestBadge label="Parity" digest={ds.parity_proof_digest_hex} head={6} tail={4} />
-            </div>
-          </div>
-        ) : null}
-
-        {/* Quick Preset Coordinate Pills & Summary Metrics */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            padding: '10px 16px',
-            backgroundColor: 'var(--bg-inset)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="oc-section-label" style={{ marginRight: 2 }}>
-              SWITCH REGION &amp; LANGUAGE
-            </span>
+      {/* Single Compact Region Bar */}
+      <div className="oc-stat-strip">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Region</span>
+          <div className="oc-segmented" role="group" aria-label="Region and Language Presets">
             {BRLC_PRESETS.map((preset) => {
               const active = coordsEqual(ds.coord, {
                 ...preset.coord,
@@ -476,264 +413,46 @@ export function DualSurfaceView({
                   type="button"
                   disabled={isBusy}
                   onClick={() => void handleSelectPreset(preset.coord)}
-                  className={`oc-btn oc-btn--xs oc-mono ${
-                    active ? 'oc-btn--cta' : ''
-                  }`}
+                  className={`oc-segmented-btn ${active ? 'is-active' : ''}`}
                 >
                   <Globe size={11} />
-                  <span>{loadingThis ? 'PROJECTING…' : preset.label}</span>
+                  <span>{loadingThis ? 'Switching…' : preset.label}</span>
                 </button>
               );
             })}
           </div>
-
-          {/* Interactive Summary Metrics */}
-          <div
-            className="oc-mono"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              fontSize: 10.5,
-              color: 'var(--text-muted)',
-            }}
-          >
-            <span>
-              CLAIMS: <strong style={{ color: 'var(--text-primary)' }}>{ds.claims.length}</strong>
-            </span>
-            <span>
-              ACTIONS:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
-                {ds.human_render.affordances.length}
-              </strong>
-            </span>
-            <span>
-              READABILITY:{' '}
-              <strong style={{ color: 'var(--status-nominal)' }}>
-                {contrastText} {wcagTier}
-              </strong>
-            </span>
-          </div>
         </div>
 
-        {/* Collapsible Compiler Lowering Diagram */}
-        {showPipeline ? (
-          <div
-            style={{
-              padding: '10px 16px 12px',
-              borderTop: '1px solid var(--border-subtle)',
-              backgroundColor: '#07080A',
-            }}
-          >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 6,
-            }}
-          >
-            <span className="oc-section-label">
-              SINGLE-SOURCE LOWERING TOPOLOGY (INV-SURF-001 · INV-SURF-003)
-            </span>
-            <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
-              {hoveredSvgNode ?? 'Hover a compiler stage to inspect live digest binding'}
-            </span>
-          </div>
+        <div className="oc-mono" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: 'var(--text-muted)' }}>
+          <span>{ds.claims.length} Claims</span>
+          <span>·</span>
+          <span>{ds.human_render.affordances.length} Actions</span>
+          <span>·</span>
+          <span style={{ color: 'var(--status-nominal)' }}>{wcagTier} ({contrastText})</span>
+        </div>
+      </div>
 
-          <svg
-            viewBox="0 0 1000 84"
-            style={{ width: '100%', height: 78, display: 'block' }}
-            role="img"
-            aria-label="Single-source dual-surface compilation and parity topology"
-          >
-            {/* Orthogonal Connectors */}
-            <path
-              d="M 185 42 L 245 42"
-              stroke="#3B82F6"
-              strokeWidth="1.5"
-              fill="none"
-            />
-            <path
-              d="M 415 42 L 455 42 L 455 20 L 495 20"
-              stroke="#10B981"
-              strokeWidth="1.5"
-              fill="none"
-            />
-            <path
-              d="M 415 42 L 455 42 L 455 64 L 495 64"
-              stroke="#3B82F6"
-              strokeWidth="1.5"
-              fill="none"
-            />
-            <path
-              d="M 695 20 L 735 20 L 735 42 L 775 42"
-              stroke={ds.parity_passed ? '#10B981' : '#EF4444'}
-              strokeWidth="1.5"
-              fill="none"
-            />
-            <path
-              d="M 695 64 L 735 64 L 735 42 L 775 42"
-              stroke={ds.parity_passed ? '#10B981' : '#EF4444'}
-              strokeWidth="1.5"
-              fill="none"
-            />
-
-            {/* Node 1: S02 Hypergraph */}
-            <g
-              onMouseEnter={() =>
-                setHoveredSvgNode(`S02 Hypergraph Trunk TX #${snapshot.tx_counter} (${ds.tx_commit_hex.slice(0, 12)}…)`)
-              }
-              onMouseLeave={() => setHoveredSvgNode(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <rect
-                x="10"
-                y="14"
-                width="175"
-                height="56"
-                rx="2"
-                fill="#0F1115"
-                stroke={hoveredSvgNode?.startsWith('S02') ? '#3B82F6' : 'rgba(255,255,255,0.14)'}
-              />
-              <text x="22" y="34" fill="#9CA3AF" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                S02 HYPERGRAPH
-              </text>
-              <text x="22" y="54" fill="#F4F4F5" fontSize="11.5" fontFamily="JetBrains Mono, monospace">
-                TX #{String(snapshot.tx_counter).padStart(5, '0')}
-              </text>
-            </g>
-
-            {/* Node 2: BRLC Lattice Projection */}
-            <g
-              onMouseEnter={() =>
-                setHoveredSvgNode(
-                  `BRLC Slice (${ds.coord.brand}, ${ds.coord.region}, ${ds.coord.locale}, ${ds.coord.channel})`,
-                )
-              }
-              onMouseLeave={() => setHoveredSvgNode(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <rect
-                x="245"
-                y="14"
-                width="170"
-                height="56"
-                rx="2"
-                fill="#0F1115"
-                stroke={hoveredSvgNode?.startsWith('BRLC') ? '#3B82F6' : 'rgba(59,130,246,0.4)'}
-              />
-              <text x="257" y="34" fill="#93C5FD" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
-                BRLC PROJECTION
-              </text>
-              <text x="257" y="54" fill="#F4F4F5" fontSize="11" fontFamily="JetBrains Mono, monospace">
-                {ds.coord.region} · {ds.coord.locale}
-              </text>
-            </g>
-
-            {/* Node 3A: HumanExperienceIR */}
-            <g
-              onMouseEnter={() =>
-                setHoveredSvgNode(`HumanExperienceIR · digest ${ds.human_ir_digest_hex.slice(0, 16)}… · ${contrastText} ${wcagTier}`)
-              }
-              onMouseLeave={() => setHoveredSvgNode(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <rect
-                x="495"
-                y="3"
-                width="200"
-                height="34"
-                rx="2"
-                fill="#0F1115"
-                stroke={hoveredSvgNode?.startsWith('HumanExperienceIR') ? '#10B981' : 'rgba(16,185,129,0.38)'}
-              />
-              <circle cx="508" cy="20" r="3" fill="#10B981" />
-              <text x="518" y="24" fill="#F4F4F5" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-                HumanIR ({ds.human_ir_digest_hex.slice(0, 8)})
-              </text>
-            </g>
-
-            {/* Node 3B: AgentSurfaceIR */}
-            <g
-              onMouseEnter={() =>
-                setHoveredSvgNode(`AgentSurfaceIR · digest ${ds.agent_ir_digest_hex.slice(0, 16)}… · MCP / A2A / OCAP`)
-              }
-              onMouseLeave={() => setHoveredSvgNode(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <rect
-                x="495"
-                y="47"
-                width="200"
-                height="34"
-                rx="2"
-                fill="#0F1115"
-                stroke={hoveredSvgNode?.startsWith('AgentSurfaceIR') ? '#3B82F6' : 'rgba(59,130,246,0.38)'}
-              />
-              <circle cx="508" cy="64" r="3" fill="#3B82F6" />
-              <text x="518" y="68" fill="#F4F4F5" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-                AgentIR ({ds.agent_ir_digest_hex.slice(0, 8)})
-              </text>
-            </g>
-
-            {/* Node 4: CrossSurfaceParityProof */}
-            <g
-              onMouseEnter={() =>
-                setHoveredSvgNode(
-                  `CrossSurfaceParityProof: ${ds.parity_passed ? 'PROVEN' : 'FAILED'} (${ds.parity_proof_digest_hex.slice(0, 16)}…)`,
-                )
-              }
-              onMouseLeave={() => setHoveredSvgNode(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <rect
-                x="775"
-                y="14"
-                width="215"
-                height="56"
-                rx="2"
-                fill={ds.parity_passed ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.12)'}
-                stroke={ds.parity_passed ? 'rgba(16,185,129,0.45)' : 'rgba(239,68,68,0.45)'}
-              />
-              <text
-                x="788"
-                y="34"
-                fill={ds.parity_passed ? '#10B981' : '#EF4444'}
-                fontSize="9.5"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                CROSS-SURFACE PARITY
-              </text>
-              <text x="788" y="54" fill="#F4F4F5" fontSize="11" fontFamily="JetBrains Mono, monospace">
-                {ds.parity_passed ? '1:1 BIJECTION PROVEN' : 'PARITY MISMATCH'}
-              </text>
-            </g>
-          </svg>
-          </div>
-        ) : null}
-
-        {actionError ? (
-          <div
-            className="oc-mono"
-            style={{
-              padding: '8px 16px',
-              borderTop: '1px solid var(--status-critical-border)',
-              backgroundColor: 'var(--status-critical-dim)',
-              color: 'var(--status-critical)',
-              fontSize: 11.5,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <AlertTriangle size={13} />
-            <span>
-              <strong>{actionError.code}</strong>: {actionError.message}
-            </span>
-          </div>
-        ) : null}
-      </section>
+      {actionError ? (
+        <div
+          className="oc-mono"
+          style={{
+            padding: '8px 12px',
+            border: '1px solid var(--status-critical-border)',
+            backgroundColor: 'var(--status-critical-dim)',
+            color: 'var(--status-critical)',
+            borderRadius: 'var(--radius-xs)',
+            fontSize: 11.5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <AlertTriangle size={13} />
+          <span>
+            <strong>{actionError.code}</strong>: {actionError.message}
+          </span>
+        </div>
+      ) : null}
 
       {/* Split-Screen Canvas */}
       <div
@@ -744,25 +463,22 @@ export function DualSurfaceView({
           minWidth: 0,
         }}
       >
-        {/* Left Pane — Live Rendered HumanExperienceIR (objectcore.ai) */}
+        {/* Left Pane — Human Web Preview */}
         <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-              <h2 className="oc-card-title">What Humans See (Live Web Page)</h2>
+              <h2 className="oc-card-title">Human Web Preview</h2>
               <span className="oc-card-subtitle">
-                Rendered experience for {ds.coord.region} / {ds.coord.locale}
+                {ds.coord.region} · {ds.coord.locale}
               </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <StatusPill
-                status={`WCAG ${contrastText} ${wcagTier}`}
-                tone={ds.human_render.contrast_ratio_milli >= 4500 ? 'nominal' : 'caution'}
-              />
-            </div>
+            <StatusPill
+              status={`Readability ${wcagTier}`}
+              tone={ds.human_render.contrast_ratio_milli >= 4500 ? 'nominal' : 'caution'}
+            />
           </header>
 
           <div className="oc-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* Framed Surface Viewport */}
             <div
               style={{
                 border: '1px solid var(--border-strong)',
@@ -771,344 +487,425 @@ export function DualSurfaceView({
                 overflow: 'hidden',
               }}
             >
-              {/* Browser Viewport Chrome */}
+              {/* Browser Address Bar */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
+                  gap: 6,
                   padding: '7px 12px',
                   borderBottom: '1px solid var(--border-hairline)',
                   backgroundColor: '#0D0F14',
                 }}
               >
-                <div
-                  className="oc-mono"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 11,
-                    color: 'var(--text-secondary)',
-                    minWidth: 0,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <Lock size={11} style={{ color: 'var(--status-nominal)', flexShrink: 0 }} />
-                  <span style={{ color: 'var(--text-primary)' }}>
-                    https://{ds.coord.brand}
-                    {ds.route_path}
-                  </span>
-                </div>
-                <span className="oc-mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                  {ds.coord.region}/{ds.coord.locale} · {ds.coord.channel}
+                <Lock size={11} style={{ color: 'var(--status-nominal)', flexShrink: 0 }} />
+                <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  https://{ds.coord.brand}
+                  {ds.route_path}
                 </span>
               </div>
 
-              {/* Rendered Surface Body */}
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {/* Headline + Subheadline */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div
-                    className="oc-mono"
-                    style={{ fontSize: 10, color: 'var(--status-info)', letterSpacing: '0.06em' }}
-                  >
-                    COMPILED HERO SURFACE · {ds.human_render.wcag_level}
-                  </div>
-                  <h3 style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.25 }}>
+                  <h3 style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>
                     {ds.human_render.headline}
                   </h3>
-                  <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                     {ds.human_render.subheadline}
                   </p>
                 </div>
 
-                {/* Verified Design Token Swatches & WCAG Contrast */}
-                <div
-                  style={{
-                    padding: 10,
-                    backgroundColor: 'var(--bg-panel)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-xs)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
+                {/* Clean Human CTA Buttons */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {ds.human_render.affordances.map((aff, idx) => {
+                    const selected = selectedAffordanceId === aff.id;
+                    return (
+                      <button
+                        key={aff.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedAffordanceId((prev) => (prev === aff.id ? null : aff.id))
+                        }
+                        className={`oc-btn ${
+                          idx === 0 ? 'oc-btn--cta' : selected ? 'oc-btn--primary' : ''
+                        }`}
+                        title={`Mapped action: ${aff.action}`}
+                      >
+                        <span>{aff.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Verified Claims */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="oc-section-label">Verified Claims</span>
+                  {ds.claims.map((claim) => (
+                    <div
+                      key={claim.claim_id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        padding: '8px 10px',
+                        backgroundColor: 'var(--bg-panel)',
+                        border: '1px solid var(--border-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <span style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.4 }}>
+                        {claim.statement}
+                      </span>
+                      <StatusPill status="Verified" tone="nominal" dot />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Inner Collapsed Disclosure: Design Tokens & Claim Proofs */}
+            <Disclosure
+              label="Design Tokens & Claim Proofs"
+              summary={`${tokenEntries.length} bound tokens · ${ds.claims.length} evidence citations`}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {tokenEntries.map(([key, value]) => {
+                    const color = isCssColor(value);
+                    return (
+                      <div
+                        key={key}
+                        className="oc-mono"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 8px',
+                          backgroundColor: 'var(--bg-panel)',
+                          border: '1px solid var(--border-hairline)',
+                          borderRadius: 'var(--radius-xs)',
+                          fontSize: 10.5,
+                        }}
+                      >
+                        {color ? (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: 2,
+                              backgroundColor: value,
+                              border: '1px solid rgba(255,255,255,0.28)',
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : null}
+                        <span style={{ color: 'var(--text-muted)' }}>{key}:</span>
+                        <span style={{ color: 'var(--text-primary)' }}>{value}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {ds.claims.map((claim) => (
                   <div
+                    key={claim.claim_id}
+                    className="oc-mono"
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 8,
+                      fontSize: 10.5,
+                      color: 'var(--text-secondary)',
                     }}
                   >
-                    <span className="oc-section-label">VERIFIED DESIGN TOKENS &amp; A11Y</span>
-                    <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--status-nominal)' }}>
-                      {contrastText} {wcagTier} ({ds.human_render.contrast_ratio_milli} milli)
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <FileCheck2 size={11} style={{ color: 'var(--status-nominal)' }} />
+                      {claim.claim_id} ({claim.polarity})
                     </span>
+                    <span style={{ color: 'var(--status-nominal)' }}>evidence_id: {claim.evidence_id}</span>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {tokenEntries.map(([key, value]) => {
-                      const color = isCssColor(value);
-                      return (
-                        <div
-                          key={key}
-                          className="oc-mono"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '4px 8px',
-                            backgroundColor: 'var(--bg-inset)',
-                            border: '1px solid var(--border-hairline)',
-                            borderRadius: 'var(--radius-xs)',
-                            fontSize: 10.5,
-                          }}
-                        >
-                          {color ? (
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                width: 11,
-                                height: 11,
-                                borderRadius: 2,
-                                backgroundColor: value,
-                                border: '1px solid rgba(255,255,255,0.28)',
-                                flexShrink: 0,
-                              }}
-                            />
-                          ) : null}
-                          <span style={{ color: 'var(--text-muted)' }}>{key}:</span>
-                          <span style={{ color: 'var(--text-primary)' }}>{value}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Interactive Affordances */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span className="oc-section-label">
-                    INTERACTIVE AFFORDANCES ({ds.human_render.affordances.length})
-                  </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {ds.human_render.affordances.map((aff) => {
-                      const selected = selectedAffordanceId === aff.id;
-                      return (
-                        <button
-                          key={aff.id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedAffordanceId((prev) => (prev === aff.id ? null : aff.id))
-                          }
-                          className={`oc-btn oc-btn--sm ${
-                            selected ? 'oc-btn--primary' : ''
-                          }`}
-                          style={{
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            borderColor: selected
-                              ? 'var(--status-info-border)'
-                              : 'var(--border-strong)',
-                          }}
-                          title={`Click to highlight ${aff.id} in CrossSurfaceParityProof matrix`}
-                        >
-                          <span>{aff.label}</span>
-                          <span
-                            className="oc-mono"
-                            style={{ fontSize: 10, color: 'var(--text-muted)' }}
-                          >
-                            {aff.action}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Grounded Claim Disclosures with evidence_id badges */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span className="oc-section-label">
-                    GROUNDED CLAIM DISCLOSURES ({ds.claims.length})
-                  </span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {ds.claims.map((claim) => (
-                      <div
-                        key={claim.claim_id}
-                        style={{
-                          padding: '9px 11px',
-                          backgroundColor: 'var(--bg-panel)',
-                          border: '1px solid var(--border-hairline)',
-                          borderRadius: 'var(--radius-xs)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 6,
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <FileCheck2 size={12} style={{ color: 'var(--status-nominal)' }} />
-                            <span
-                              className="oc-mono"
-                              style={{ fontSize: 11, color: 'var(--text-primary)', fontWeight: 600 }}
-                            >
-                              {claim.claim_id}
-                            </span>
-                            <StatusPill
-                              status={claim.polarity}
-                              tone={claim.polarity === 'NORMATIVE' ? 'info' : 'neutral'}
-                            />
-                          </div>
-                          <span
-                            className="oc-mono"
-                            style={{
-                              padding: '2px 7px',
-                              borderRadius: 'var(--radius-xs)',
-                              border: '1px solid var(--status-nominal-border)',
-                              backgroundColor: 'var(--status-nominal-dim)',
-                              color: 'var(--status-nominal)',
-                              fontSize: 10,
-                              fontWeight: 600,
-                            }}
-                          >
-                            evidence_id: {claim.evidence_id}
-                          </span>
-                        </div>
-                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                          {claim.statement}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
-            </div>
+            </Disclosure>
           </div>
         </section>
 
-        {/* Right Pane — Canonical AgentSurfaceIR & Protocol Wire Inspector */}
+        {/* Right Pane — AI Agent Feed */}
         <section className="oc-card" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-              <h2 className="oc-card-title">What AI Agents Read (Live APIs)</h2>
-              <span className="oc-card-subtitle">
-                {activeTab === 'agent-ir'
-                  ? 'Typed structured data & machine-readable claims'
-                  : activeTab === 'mcp'
-                    ? 'Model Context Protocol tool & resource feed'
-                    : activeTab === 'a2a'
-                      ? 'Agent-to-Agent discovery capability card'
-                      : 'Compact signed OCAP binary transport frame'}
-              </span>
+              <h2 className="oc-card-title">AI Agent Feed</h2>
+              <span className="oc-card-subtitle">{activeProtocolDesc}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyWireJson()}
-              className={`oc-btn oc-btn--xs oc-mono ${copiedWire ? 'oc-btn--nominal' : ''}`}
-            >
-              {copiedWire ? <Check size={11} /> : <Copy size={11} />}
-              <span>{copiedWire ? 'COPIED JSON' : 'COPY JSON'}</span>
-            </button>
+
+            <div className="oc-segmented" role="group" aria-label="Agent feed display format">
+              <button
+                type="button"
+                className={`oc-segmented-btn ${feedMode === 'summary' ? 'is-active' : ''}`}
+                onClick={() => setFeedMode('summary')}
+              >
+                Summary
+              </button>
+              <button
+                type="button"
+                className={`oc-segmented-btn ${feedMode === 'json' ? 'is-active' : ''}`}
+                onClick={() => setFeedMode('json')}
+              >
+                Raw JSON
+              </button>
+            </div>
           </header>
 
-          {/* Protocol Tabs */}
+          {/* Compact Protocol Tabs + Copy Button */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 4,
+              justifyContent: 'space-between',
+              gap: 8,
               padding: '8px 14px',
               borderBottom: '1px solid var(--border-hairline)',
               backgroundColor: 'var(--bg-inset)',
-              flexWrap: 'nowrap',
-              overflowX: 'auto',
+              flexWrap: 'wrap',
             }}
-            role="tablist"
-            aria-label="Agent Protocol Wire Tabs"
           >
-            {(
-              [
-                { id: 'agent-ir', label: 'Structured Data' },
-                { id: 'mcp', label: 'MCP Tools' },
-                { id: 'a2a', label: 'A2A Card' },
-                { id: 'ocap', label: 'OCAP Binary' },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`oc-btn oc-btn--xs oc-mono ${isActive ? 'oc-btn--primary' : 'oc-btn--ghost'}`}
-                >
-                  <Terminal size={11} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+            <div className="oc-segmented" role="tablist" aria-label="Agent Protocol Wire Tabs">
+              {(
+                [
+                  { id: 'agent-ir', label: 'Structured' },
+                  { id: 'mcp', label: 'MCP' },
+                  { id: 'a2a', label: 'A2A' },
+                  { id: 'ocap', label: 'OCAP' },
+                ] as const
+              ).map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`oc-segmented-btn ${isActive ? 'is-active' : ''}`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {feedMode === 'json' ? (
+              <button
+                type="button"
+                onClick={() => void handleCopyWireJson()}
+                className={`oc-btn oc-btn--xs oc-mono ${copiedWire ? 'oc-btn--nominal' : ''}`}
+              >
+                {copiedWire ? <Check size={11} /> : <Copy size={11} />}
+                <span>{copiedWire ? 'Copied' : 'Copy JSON'}</span>
+              </button>
+            ) : null}
           </div>
 
           <div className="oc-card-body" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            <div
-              className="oc-code-block"
-              style={{
-                flex: 1,
-                minHeight: 360,
-                maxHeight: 500,
-                overflow: 'auto',
-                fontSize: 9.8,
-              }}
-            >
-              {renderColoredJson(activeWirePayload)}
-            </div>
+            {feedMode === 'summary' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {/* Route & Protocol Overview */}
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    backgroundColor: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="oc-section-label">Protocol &amp; Route</span>
+                    <span className="oc-mono" style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
+                      {activeTab.toUpperCase()} · {ds.coord.brand}{ds.route_path} ({ds.coord.locale})
+                    </span>
+                  </div>
+                  <StatusPill
+                    status={activeTab === 'ocap' ? 'Binary Framed' : 'Machine Readable'}
+                    tone="info"
+                    dot
+                  />
+                </div>
+
+                {/* Available Agent Actions */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="oc-section-label">Available Agent Actions</span>
+                  {ds.human_render.affordances.map((aff) => (
+                    <div
+                      key={aff.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '8px 10px',
+                        backgroundColor: 'var(--bg-inset)',
+                        border: '1px solid var(--border-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)' }}>
+                        {aff.label}
+                      </span>
+                      <span className="oc-mono" style={{ fontSize: 10.5, color: '#93c5fd' }}>
+                        {aff.action}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Synced Claims Summary */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="oc-section-label">Evidence-Backed Facts</span>
+                  {ds.claims.map((claim) => (
+                    <div
+                      key={claim.claim_id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '8px 10px',
+                        backgroundColor: 'var(--bg-inset)',
+                        border: '1px solid var(--border-hairline)',
+                        borderRadius: 'var(--radius-xs)',
+                      }}
+                    >
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        {claim.statement}
+                      </span>
+                      <span className="oc-mono" style={{ fontSize: 10, color: 'var(--status-nominal)', flexShrink: 0 }}>
+                        {claim.evidence_id}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Active Safety Guard */}
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    backgroundColor: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 'var(--radius-xs)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Safety Guard · Autonomy {snapshot.autonomy_tier} (requires signed proof)
+                  </span>
+                  <StatusPill status="Enforced" tone="nominal" dot />
+                </div>
+              </div>
+            ) : (
+              <div
+                className="oc-code-block"
+                style={{
+                  flex: 1,
+                  minHeight: 320,
+                  maxHeight: 460,
+                  overflow: 'auto',
+                  fontSize: 9.8,
+                }}
+              >
+                {renderColoredJson(activeWirePayload)}
+              </div>
+            )}
           </div>
         </section>
       </div>
 
-      {/* Middle Strip — 3-Way CrossSurfaceParityProof Matrix */}
-      <section className="oc-card" aria-label="CrossSurfaceParityProof Matrix">
-        <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 className="oc-card-title">Guaranteed Match Check (Human ↔ Agent)</h2>
-            <span className="oc-card-subtitle">
-              1:1 verification across every claim, button, and safety rule on both surfaces
+      {/* Disclosure 1: Sync Verification & Compiler Pipeline */}
+      <Disclosure
+        label="Sync Verification & Compiler Pipeline"
+        summary="1:1 match proven across every claim, action & rule"
+        badge={
+          <StatusPill
+            status={ds.parity_passed ? '1:1 Proven' : 'Mismatch'}
+            tone={ds.parity_passed ? 'nominal' : 'critical'}
+            dot
+          />
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+              {ds.coord.brand} × {ds.coord.region} × {ds.coord.locale} × {ds.coord.channel} · ROUTE {ds.route_path}
             </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <DigestBadge label="TX" digest={ds.tx_commit_hex} head={6} tail={4} />
+              <DigestBadge label="HumanIR" digest={ds.human_ir_digest_hex} head={6} tail={4} />
+              <DigestBadge label="AgentIR" digest={ds.agent_ir_digest_hex} head={6} tail={4} />
+              <DigestBadge label="Parity" digest={ds.parity_proof_digest_hex} head={6} tail={4} />
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <StatusPill
-              status={ds.parity_passed ? 'BIJECTION VERIFIED' : 'BIJECTION VIOLATION'}
-              tone={ds.parity_passed ? 'nominal' : 'critical'}
-              dot
-            />
-            <DigestBadge label="PROOF" digest={ds.parity_proof_digest_hex} head={6} tail={4} />
-          </div>
-        </header>
 
-        <div className="oc-card-body" style={{ padding: 0 }}>
-          <div className="oc-table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+          {/* Compiler Lowering SVG */}
+          <div style={{ padding: '10px 12px', backgroundColor: '#07080A', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-xs)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="oc-section-label">Single-Source Lowering Pipeline</span>
+              <span className="oc-mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                {hoveredSvgNode ?? 'Hover a stage to inspect digest binding'}
+              </span>
+            </div>
+            <svg viewBox="0 0 1000 84" style={{ width: '100%', height: 74, display: 'block' }} role="img" aria-label="Single-source dual-surface compilation and parity topology">
+              <path d="M 185 42 L 245 42" stroke="#3B82F6" strokeWidth="1.5" fill="none" />
+              <path d="M 415 42 L 455 42 L 455 20 L 495 20" stroke="#10B981" strokeWidth="1.5" fill="none" />
+              <path d="M 415 42 L 455 42 L 455 64 L 495 64" stroke="#3B82F6" strokeWidth="1.5" fill="none" />
+              <path d="M 695 20 L 735 20 L 735 42 L 775 42" stroke={ds.parity_passed ? '#10B981' : '#EF4444'} strokeWidth="1.5" fill="none" />
+              <path d="M 695 64 L 735 64 L 735 42 L 775 42" stroke={ds.parity_passed ? '#10B981' : '#EF4444'} strokeWidth="1.5" fill="none" />
+              <g onMouseEnter={() => setHoveredSvgNode(`S02 Hypergraph Trunk TX #${snapshot.tx_counter}`)} onMouseLeave={() => setHoveredSvgNode(null)} style={{ cursor: 'pointer' }}>
+                <rect x="10" y="14" width="175" height="56" rx="2" fill="#0F1115" stroke="rgba(255,255,255,0.14)" />
+                <text x="22" y="34" fill="#9CA3AF" fontSize="9.5" fontFamily="JetBrains Mono, monospace">SOURCE GRAPH</text>
+                <text x="22" y="54" fill="#F4F4F5" fontSize="11.5" fontFamily="JetBrains Mono, monospace">TX #{String(snapshot.tx_counter).padStart(5, '0')}</text>
+              </g>
+              <g onMouseEnter={() => setHoveredSvgNode(`Region Slice (${ds.coord.region} · ${ds.coord.locale})`)} onMouseLeave={() => setHoveredSvgNode(null)} style={{ cursor: 'pointer' }}>
+                <rect x="245" y="14" width="170" height="56" rx="2" fill="#0F1115" stroke="rgba(59,130,246,0.4)" />
+                <text x="257" y="34" fill="#93C5FD" fontSize="9.5" fontFamily="JetBrains Mono, monospace">REGION SLICE</text>
+                <text x="257" y="54" fill="#F4F4F5" fontSize="11" fontFamily="JetBrains Mono, monospace">{ds.coord.region} · {ds.coord.locale}</text>
+              </g>
+              <g onMouseEnter={() => setHoveredSvgNode(`HumanExperienceIR · ${ds.human_ir_digest_hex.slice(0, 12)}…`)} onMouseLeave={() => setHoveredSvgNode(null)} style={{ cursor: 'pointer' }}>
+                <rect x="495" y="3" width="200" height="34" rx="2" fill="#0F1115" stroke="rgba(16,185,129,0.38)" />
+                <circle cx="508" cy="20" r="3" fill="#10B981" />
+                <text x="518" y="24" fill="#F4F4F5" fontSize="10.5" fontFamily="JetBrains Mono, monospace">Human Web ({ds.human_ir_digest_hex.slice(0, 8)})</text>
+              </g>
+              <g onMouseEnter={() => setHoveredSvgNode(`AgentSurfaceIR · ${ds.agent_ir_digest_hex.slice(0, 12)}…`)} onMouseLeave={() => setHoveredSvgNode(null)} style={{ cursor: 'pointer' }}>
+                <rect x="495" y="47" width="200" height="34" rx="2" fill="#0F1115" stroke="rgba(59,130,246,0.38)" />
+                <circle cx="508" cy="64" r="3" fill="#3B82F6" />
+                <text x="518" y="68" fill="#F4F4F5" fontSize="10.5" fontFamily="JetBrains Mono, monospace">AI Agent IR ({ds.agent_ir_digest_hex.slice(0, 8)})</text>
+              </g>
+              <g onMouseEnter={() => setHoveredSvgNode(`Parity Proof · ${ds.parity_proof_digest_hex.slice(0, 12)}…`)} onMouseLeave={() => setHoveredSvgNode(null)} style={{ cursor: 'pointer' }}>
+                <rect x="775" y="14" width="215" height="56" rx="2" fill={ds.parity_passed ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.12)'} stroke={ds.parity_passed ? 'rgba(16,185,129,0.45)' : 'rgba(239,68,68,0.45)'} />
+                <text x="788" y="34" fill={ds.parity_passed ? '#10B981' : '#EF4444'} fontSize="9.5" fontFamily="JetBrains Mono, monospace">PARITY CHECK</text>
+                <text x="788" y="54" fill="#F4F4F5" fontSize="11" fontFamily="JetBrains Mono, monospace">{ds.parity_passed ? '1:1 MATCH PROVEN' : 'MISMATCH'}</text>
+              </g>
+            </svg>
+          </div>
+
+          <div className="oc-table-wrap">
             <table className="oc-table">
               <thead>
                 <tr>
                   <th>Dimension</th>
                   <th>Identifier</th>
-                  <th>Human Surface (HumanExperienceIR)</th>
-                  <th>Agent Surface (AgentSurfaceIR)</th>
-                  <th>Bijection Proof</th>
+                  <th>Human Surface</th>
+                  <th>Agent Surface</th>
+                  <th>Match Proof</th>
                 </tr>
               </thead>
               <tbody>
@@ -1118,9 +915,7 @@ export function DualSurfaceView({
                   return (
                     <tr
                       key={row.id}
-                      style={{
-                        backgroundColor: isHighlighted ? 'var(--status-info-dim)' : undefined,
-                      }}
+                      style={{ backgroundColor: isHighlighted ? 'var(--status-info-dim)' : undefined }}
                     >
                       <td>
                         <StatusPill
@@ -1137,12 +932,8 @@ export function DualSurfaceView({
                       <td className="oc-mono" style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
                         {row.identifier}
                       </td>
-                      <td className="oc-mono" style={{ fontSize: 11.5 }}>
-                        {row.humanBinding}
-                      </td>
-                      <td className="oc-mono" style={{ fontSize: 11.5 }}>
-                        {row.agentBinding}
-                      </td>
+                      <td className="oc-mono" style={{ fontSize: 11.5 }}>{row.humanBinding}</td>
+                      <td className="oc-mono" style={{ fontSize: 11.5 }}>{row.agentBinding}</td>
                       <td>
                         <StatusPill
                           status={row.verified ? '1:1 VERIFIED' : 'MISMATCH'}
@@ -1157,17 +948,14 @@ export function DualSurfaceView({
             </table>
           </div>
         </div>
-      </section>
+      </Disclosure>
 
-      {/* Bottom Bar — AgentActionEnvelope Security Gate (S22) */}
-      <section className="oc-card" aria-label="AgentActionEnvelope Security Gate">
-        <header className="oc-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 className="oc-card-title">Security Gate: Test an Agent Action</h2>
-            <span className="oc-card-subtitle">
-              Every AI action must carry a valid signature, scoped key, and verification proof
-            </span>
-          </div>
+      {/* Disclosure 2: Security Gate */}
+      <Disclosure
+        label="Security Gate: Test an Agent Action"
+        summary="Test valid signed actions vs tampered or unproven requests"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
@@ -1176,11 +964,7 @@ export function DualSurfaceView({
               className="oc-btn oc-btn--sm oc-btn--cta"
             >
               <ShieldCheck size={13} />
-              <span>
-                {pendingAction === 'envelope:valid'
-                  ? 'VERIFYING…'
-                  : 'Valid Signed Action'}
-              </span>
+              <span>{pendingAction === 'envelope:valid' ? 'Verifying…' : 'Valid Signed Action'}</span>
             </button>
             <button
               type="button"
@@ -1189,11 +973,7 @@ export function DualSurfaceView({
               className="oc-btn oc-btn--sm oc-btn--danger"
             >
               <KeyRound size={13} />
-              <span>
-                {pendingAction === 'envelope:tampered-sig'
-                  ? 'TESTING…'
-                  : 'Tampered Payload (Blocked)'}
-              </span>
+              <span>{pendingAction === 'envelope:tampered-sig' ? 'Testing…' : 'Tampered Payload (Blocked)'}</span>
             </button>
             <button
               type="button"
@@ -1202,25 +982,17 @@ export function DualSurfaceView({
               className="oc-btn oc-btn--sm oc-btn--danger"
             >
               <ShieldAlert size={13} />
-              <span>
-                {pendingAction === 'envelope:empty-proofs'
-                  ? 'TESTING…'
-                  : 'Empty Proof (Blocked)'}
-              </span>
+              <span>{pendingAction === 'envelope:empty-proofs' ? 'Testing…' : 'Empty Proof (Blocked)'}</span>
             </button>
           </div>
-        </header>
 
-        <div className="oc-card-body">
           {lastEnv ? (
             <div
               style={{
-                padding: '12px 14px',
+                padding: '10px 12px',
                 borderRadius: 'var(--radius-xs)',
                 border: `1px solid ${
-                  lastEnv.admitted
-                    ? 'var(--status-nominal-border)'
-                    : 'var(--status-critical-border)'
+                  lastEnv.admitted ? 'var(--status-nominal-border)' : 'var(--status-critical-border)'
                 }`,
                 backgroundColor: lastEnv.admitted
                   ? 'var(--status-nominal-dim)'
@@ -1234,69 +1006,35 @@ export function DualSurfaceView({
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
                 {lastEnv.admitted ? (
-                  <CheckCircle2
-                    size={17}
-                    style={{ color: 'var(--status-nominal)', marginTop: 1, flexShrink: 0 }}
-                  />
+                  <CheckCircle2 size={16} style={{ color: 'var(--status-nominal)', marginTop: 1, flexShrink: 0 }} />
                 ) : (
-                  <ShieldAlert
-                    size={17}
-                    style={{ color: 'var(--status-critical)', marginTop: 1, flexShrink: 0 }}
-                  />
+                  <ShieldAlert size={16} style={{ color: 'var(--status-critical)', marginTop: 1, flexShrink: 0 }} />
                 )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <StatusPill
-                      status={lastEnv.admitted ? 'ADMITTED' : 'REJECTED · FAIL-CLOSED'}
+                      status={lastEnv.admitted ? 'ADMITTED' : 'REJECTED'}
                       tone={lastEnv.admitted ? 'nominal' : 'critical'}
                       dot
                     />
-                    <span className="oc-mono" style={{ fontSize: 11, color: 'var(--text-primary)' }}>
-                      MODE: {lastEnv.mode}
-                    </span>
                     {lastEnv.error_code ? (
-                      <span
-                        className="oc-mono"
-                        style={{
-                          padding: '2px 7px',
-                          borderRadius: 'var(--radius-xs)',
-                          border: '1px solid var(--status-critical-border)',
-                          backgroundColor: '#090A0C',
-                          color: 'var(--status-critical)',
-                          fontSize: 11,
-                          fontWeight: 700,
-                        }}
-                      >
+                      <span className="oc-mono" style={{ fontSize: 11, color: 'var(--status-critical)', fontWeight: 700 }}>
                         {lastEnv.error_code}
                       </span>
                     ) : null}
                   </div>
-                  <p style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.45 }}>
-                    {lastEnv.message}
-                  </p>
+                  <p style={{ fontSize: 12, color: 'var(--text-primary)' }}>{lastEnv.message}</p>
                 </div>
               </div>
-
               <DigestBadge label="ENVELOPE" digest={lastEnv.envelope_digest_hex} head={6} tail={4} />
             </div>
           ) : (
-            <div
-              className="oc-mono"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-xs)',
-                border: '1px dashed var(--border-strong)',
-                backgroundColor: 'var(--bg-inset)',
-                fontSize: 11.5,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              No AgentActionEnvelope probe executed yet. Trigger one of the three S22 security gate
-              checks above to verify cryptographic admission or fail-closed rejection.
-            </div>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Run one of the checks above to verify how signed vs forged AI requests are handled.
+            </span>
           )}
         </div>
-      </section>
+      </Disclosure>
     </div>
   );
 }
