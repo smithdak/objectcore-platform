@@ -1,0 +1,41 @@
+{
+  "name": "@objectcore/mission-control",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@objectcore/capability-tokens": "workspace:*",
+    "@objectcore/company-contracts": "workspace:*",
+    "@objectcore/company-primitives": "workspace:*",
+    "@objectcore/crypto-proofs": "workspace:*",
+    "@objectcore/decision-contracts": "workspace:*",
+    "@objectcore/dual-compiler": "workspace:*",
+    "@objectcore/fsm-engine": "workspace:*",
+    "@objectcore/graph-contracts": "workspace:*",
+    "@objectcore/hypergraph-core": "workspace:*",
+    "@objectcore/lattice-core": "workspace:*",
+    "@objectcore/memory-ledger": "workspace:*",
+    "@objectcore/neuro-symbolic-engine": "workspace:*",
+    "@objectcore/proof-verifier": "workspace:*",
+    "@objectcore/protocol-contracts": "workspace:*",
+    "@objectcore/tcb-contracts": "workspace:*",
+    "@objectcore/tcb-kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@objectcore/typescript-config": "workspace:*",
+    "vitest": "^3.0.5"
+  }
+}

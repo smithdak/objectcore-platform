@@ -442,6 +442,551 @@ importers:
         specifier: ^3.0.5
         version: 3.2.7(@types/node@22.20.5)
 
+  apps/@objectcore/bootstrap-kernel:
+    dependencies:
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/dual-compiler':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/dual-compiler
+      '@objectcore/extension-registry':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/extension-registry
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/company-delivery:
+    dependencies:
+      '@objectcore/adapter-spi':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/adapter-spi
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/canonical-ir':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/canonical-ir
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/edge-strangler':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/edge-strangler
+      '@objectcore/extension-registry':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/extension-registry
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/migration-lifter':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/migration-lifter
+      '@objectcore/migration-parity':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/migration-parity
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/company-engineering:
+    dependencies:
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/company-growth:
+    dependencies:
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/dual-compiler':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/dual-compiler
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/migration-runner:
+    dependencies:
+      '@objectcore/adapter-spi':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/adapter-spi
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/canonical-ir':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/canonical-ir
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/edge-strangler':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/edge-strangler
+      '@objectcore/extension-registry':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/extension-registry
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/ir-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/ir-contracts
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/migration-lifter':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/migration-lifter
+      '@objectcore/migration-parity':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/migration-parity
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/mission-control:
+    dependencies:
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/dual-compiler':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/dual-compiler
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/objectcore-web:
+    dependencies:
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/dual-compiler':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/dual-compiler
+      '@objectcore/extension-registry':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/extension-registry
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
+  apps/@objectcore/self-improvement:
+    dependencies:
+      '@objectcore/agent-a2a':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-a2a
+      '@objectcore/agent-mcp':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-mcp
+      '@objectcore/agent-ocap':
+        specifier: workspace:*
+        version: link:../../../protocols/@objectcore/agent-ocap
+      '@objectcore/capability-tokens':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/capability-tokens
+      '@objectcore/company-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/company-contracts
+      '@objectcore/company-primitives':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/company-primitives
+      '@objectcore/crypto-proofs':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/crypto-proofs
+      '@objectcore/decision-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/decision-contracts
+      '@objectcore/fsm-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/fsm-engine
+      '@objectcore/graph-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/graph-contracts
+      '@objectcore/hypergraph-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/hypergraph-core
+      '@objectcore/lattice-core':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/lattice-core
+      '@objectcore/memory-ledger':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/memory-ledger
+      '@objectcore/neuro-symbolic-engine':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/neuro-symbolic-engine
+      '@objectcore/proof-verifier':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/proof-verifier
+      '@objectcore/protocol-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/protocol-contracts
+      '@objectcore/tcb-contracts':
+        specifier: workspace:*
+        version: link:../../../contracts/@objectcore/tcb-contracts
+      '@objectcore/tcb-kernel':
+        specifier: workspace:*
+        version: link:../../../packages/@objectcore/tcb-kernel
+    devDependencies:
+      '@objectcore/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/@objectcore/typescript-config
+      vitest:
+        specifier: ^3.0.5
+        version: 3.2.7(@types/node@22.20.5)
+
   contracts/@objectcore/company-contracts:
     dependencies:
       '@objectcore/decision-contracts':

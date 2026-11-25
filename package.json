@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "vitest run e2e",
     "verify-contracts": "turbo run verify-contracts",
     "verify-boundaries": "node tooling/@objectcore/eslint-boundaries/dist/cli.js --root .",
     "verify-spec": "node tooling/@objectcore/spec-verifier/dist/cli.js all --target .",
