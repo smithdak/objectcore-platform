@@ -1,0 +1,35 @@
+{
+  "name": "@objectcore/company-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./harness": {
+      "types": "./dist/harness/index.d.ts",
+      "default": "./dist/harness/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "verify-contracts": "vitest run"
+  },
+  "dependencies": {
+    "@objectcore/decision-contracts": "workspace:*",
+    "@objectcore/graph-contracts": "workspace:*",
+    "@objectcore/ir-contracts": "workspace:*",
+    "@objectcore/protocol-contracts": "workspace:*",
+    "@objectcore/tcb-contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@objectcore/typescript-config": "workspace:*",
+    "vitest": "^3.0.5"
+  }
+}

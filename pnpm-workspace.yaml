@@ -1,0 +1,11 @@
+packages:
+  - "contracts/@objectcore/*"
+  - "packages/@objectcore/*"
+  - "protocols/@objectcore/*"
+  - "adapters/@objectcore/*"
+  - "apps/@objectcore/*"
+  - "tooling/@objectcore/*"
+
+allowBuilds:
+  esbuild: true
+strictDepBuilds: false

@@ -1,0 +1,33 @@
+{
+  "name": "@objectcore/spec-verifier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./harness": {
+      "types": "./dist/harness/index.d.ts",
+      "default": "./dist/harness/index.js"
+    }
+  },
+  "bin": {
+    "oc-spec-verifier": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@objectcore/eslint-boundaries": "workspace:*"
+  },
+  "devDependencies": {
+    "@objectcore/typescript-config": "workspace:*",
+    "vitest": "^3.0.5"
+  }
+}

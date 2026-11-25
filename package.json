@@ -1,0 +1,27 @@
+{
+  "name": "objectcore-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "objectcore.ai — Graph-Native, State-Machine-Governed Meta-Experience OS and Autonomous Agentic Company (@objectcore/*)",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "verify-contracts": "turbo run verify-contracts",
+    "verify-boundaries": "node tooling/@objectcore/eslint-boundaries/dist/cli.js --root .",
+    "verify-spec": "node tooling/@objectcore/spec-verifier/dist/cli.js all --target .",
+    "codegen": "node tooling/@objectcore/contract-codegen/dist/cli.js --root ."
+  },
+  "devDependencies": {
+    "@noble/hashes": "^1.7.1",
+    "@types/node": "^22.10.2",
+    "turbo": "^2.4.4",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

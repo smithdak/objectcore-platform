@@ -1,0 +1,22 @@
+// AUTO-GENERATED barrel for @objectcore/decision-contracts
+export * from './runtime.js';
+export * as OC_CTR_PROOF_001 from './generated/OC-CTR-PROOF-001.js';
+export * from './generated/OC-CTR-PROOF-001.js';
+export * as OC_CTR_PROOF_002 from './generated/OC-CTR-PROOF-002.js';
+export * from './generated/OC-CTR-PROOF-002.js';
+export * as OC_CTR_PROOF_003 from './generated/OC-CTR-PROOF-003.js';
+export * from './generated/OC-CTR-PROOF-003.js';
+export * as OC_CTR_DECIDE_001 from './generated/OC-CTR-DECIDE-001.js';
+export * from './generated/OC-CTR-DECIDE-001.js';
+export * as OC_CTR_DECIDE_002 from './generated/OC-CTR-DECIDE-002.js';
+export * from './generated/OC-CTR-DECIDE-002.js';
+export * as OC_CTR_DECIDE_003 from './generated/OC-CTR-DECIDE-003.js';
+export * from './generated/OC-CTR-DECIDE-003.js';
+export * as OC_CTR_EXT_001 from './generated/OC-CTR-EXT-001.js';
+export * from './generated/OC-CTR-EXT-001.js';
+export * as OC_CTR_EXT_002 from './generated/OC-CTR-EXT-002.js';
+export * from './generated/OC-CTR-EXT-002.js';
+export * as OC_CTR_LIFT_001 from './generated/OC-CTR-LIFT-001.js';
+export * from './generated/OC-CTR-LIFT-001.js';
+export * as OC_CTR_PARITY_001 from './generated/OC-CTR-PARITY-001.js';
+export * from './generated/OC-CTR-PARITY-001.js';

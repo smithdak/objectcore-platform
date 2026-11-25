@@ -1,0 +1,83 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "boundaries": {
+    "tags": {
+      "contracts": {
+        "dependencies": {
+          "allow": ["contracts", "tooling"]
+        },
+        "dependents": {
+          "deny": []
+        }
+      },
+      "tooling": {
+        "dependencies": {
+          "allow": ["tooling", "contracts"]
+        }
+      },
+      "layer-0": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "tooling"]
+        }
+      },
+      "layer-1": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "layer-1", "tooling"]
+        }
+      },
+      "layer-2": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "layer-1", "layer-2", "tooling"]
+        }
+      },
+      "layer-3": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "layer-1", "layer-2", "layer-3", "tooling"]
+        }
+      },
+      "dxp-adapter": {
+        "dependencies": {
+          "allow": ["contracts", "layer-1", "layer-2", "tooling"]
+        },
+        "dependents": {
+          "deny": ["layer-0", "layer-1", "layer-2", "dxp-adapter", "platform-adapter"]
+        }
+      },
+      "platform-adapter": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "layer-2", "layer-3", "tooling"]
+        },
+        "dependents": {
+          "deny": ["layer-0", "layer-1", "layer-2", "dxp-adapter", "platform-adapter"]
+        }
+      },
+      "layer-4": {
+        "dependencies": {
+          "allow": ["contracts", "layer-0", "layer-1", "layer-2", "layer-3", "tooling"]
+        },
+        "dependents": {
+          "deny": ["*"]
+        }
+      }
+    }
+  },
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "*.tsbuildinfo"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "verify-contracts": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    }
+  }
+}
