@@ -1,17 +1,17 @@
 import {
-  ArrowLeftRight,
-  Bot,
+  Activity,
   Command,
   Layers,
-  LayoutGrid,
-  Puzzle,
+  Plug,
   ShieldCheck,
+  Terminal,
   type LucideIcon,
 } from 'lucide-react';
 import type { SubsystemNodeSummary, WorkbenchViewId } from '../api/types.js';
 
 export interface NavItemSpec {
   id: WorkbenchViewId;
+  path: '/' | '/runs' | '/providers' | '/approvals' | '/legacy';
   label: string;
   shortcut: string;
   subtitle: string;
@@ -20,65 +20,61 @@ export interface NavItemSpec {
 
 export const WORKBENCH_NAV_ITEMS: readonly NavItemSpec[] = [
   {
-    id: 'overview',
-    label: 'Start',
+    id: 'harnesses',
+    path: '/',
+    label: 'Harnesses',
     shortcut: '1',
-    subtitle: 'Overview & 26 modules',
-    icon: LayoutGrid,
+    subtitle: 'Meta-harness factory & runner',
+    icon: Terminal,
   },
   {
-    id: 'mission-control',
-    label: 'Approvals',
+    id: 'runs',
+    path: '/runs',
+    label: 'Runs & Evals',
     shortcut: '2',
-    subtitle: 'Review changes & AI limits',
+    subtitle: 'Logs, scorecards & comparisons',
+    icon: Activity,
+  },
+  {
+    id: 'providers',
+    path: '/providers',
+    label: 'Providers & Plugins',
+    shortcut: '3',
+    subtitle: 'Subscriptions, MCP & Vercel',
+    icon: Plug,
+  },
+  {
+    id: 'approvals',
+    path: '/approvals',
+    label: 'Approvals & Safety',
+    shortcut: '4',
+    subtitle: 'Quorum, limits & kill switch',
     icon: ShieldCheck,
   },
   {
-    id: 'dual-surface',
-    label: 'Web + AI',
-    shortcut: '3',
-    subtitle: 'One source → Web + AI',
-    icon: Layers,
-  },
-  {
-    id: 'migration',
-    label: 'Migrations',
-    shortcut: '4',
-    subtitle: 'Import CMS & shift traffic',
-    icon: ArrowLeftRight,
-  },
-  {
-    id: 'company',
-    label: 'AI Teams',
+    id: 'legacy',
+    path: '/legacy',
+    label: 'Modules & Legacy',
     shortcut: '5',
-    subtitle: '4 autonomous teams',
-    icon: Bot,
-  },
-  {
-    id: 'extensions',
-    label: 'Plugins',
-    shortcut: '6',
-    subtitle: 'Zero-downtime swaps',
-    icon: Puzzle,
+    subtitle: 'Topology, Web+AI & Migrations',
+    icon: Layers,
   },
 ] as const;
 
 export interface SidebarRailProps {
-  activeView: WorkbenchViewId;
-  onSelectView: (view: WorkbenchViewId) => void;
+  activePath: string;
+  onSelectPath: (path: NavItemSpec['path']) => void;
   onOpenCommandPalette: () => void;
   subsystems?: SubsystemNodeSummary[];
-  contractCount?: number;
-  frontierEpoch?: number;
+  activeRuns?: number;
 }
 
 export function SidebarRail({
-  activeView,
-  onSelectView,
+  activePath,
+  onSelectPath,
   onOpenCommandPalette,
   subsystems = [],
-  contractCount = 46,
-  frontierEpoch,
+  activeRuns = 0,
 }: SidebarRailProps) {
   const totalSubsystems = subsystems.length > 0 ? subsystems.length : 26;
   const frozenCount = subsystems.filter((s) => s.status === 'FROZEN').length;
@@ -90,13 +86,14 @@ export function SidebarRail({
         <nav className="oc-nav-list">
           {WORKBENCH_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = activeView === item.id;
+            const isActive =
+              item.path === '/' ? activePath === '/' : activePath.startsWith(item.path);
             return (
               <button
                 key={item.id}
                 type="button"
                 className={`oc-nav-item ${isActive ? 'is-active' : ''}`}
-                onClick={() => onSelectView(item.id)}
+                onClick={() => onSelectPath(item.path)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.subtitle}
               >
@@ -154,9 +151,8 @@ export function SidebarRail({
         <div
           className="oc-mono"
           style={{ fontSize: 10, color: 'var(--text-muted)', paddingLeft: 13 }}
-          title={`${contractCount} contracts active · Epoch ${frontierEpoch ?? 1}`}
         >
-          Core Security Locked
+          {activeRuns > 0 ? `${activeRuns} Active Run(s)` : 'Core Security Locked'}
         </div>
       </footer>
     </aside>

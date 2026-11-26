@@ -142,7 +142,7 @@ export function CommandPalette({
             });
             onSnapshotUpdate?.(next);
           }
-          onSelectView('company');
+          onSelectView('legacy');
           onClose();
         },
       },
@@ -160,7 +160,7 @@ export function CommandPalette({
             const next = await assembleDossier();
             onSnapshotUpdate?.(next);
           }
-          onSelectView('mission-control');
+          onSelectView('approvals');
           onClose();
         },
       },

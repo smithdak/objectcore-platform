@@ -2,6 +2,17 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import {
+  EvaluatorSpecSchema,
+  PlatformEngine,
+  ProviderStatusSchema,
+  buildDefaultEvaluators,
+  createHarnessFromProject,
+  exportPortableHarness,
+  inspectTargetProject,
+  probeMcpStdioServer,
+} from './platform/index.js';
 import { createWorkbenchRuntime } from './runtime.js';
 import type {
   AdapterKey,
@@ -46,7 +57,7 @@ const MIME_TYPES: Record<string, string> = {
 
 function setCorsHeaders(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
@@ -115,7 +126,6 @@ function serveStaticAsset(distDir: string, pathname: string, res: ServerResponse
   }
 
   if (!existsSync(targetPath) || statSync(targetPath).isDirectory()) {
-    // SPA fallback to index.html
     targetPath = join(distDir, 'index.html');
     if (!existsSync(targetPath)) {
       res.writeHead(404);
@@ -137,7 +147,47 @@ function serveStaticAsset(distDir: string, pathname: string, res: ServerResponse
   res.end(buf);
 }
 
-export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: string) {
+const RegisterProviderBodySchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().min(1),
+  kind: z.enum(['mcp-stdio', 'custom-cli', 'vercel-ai-sdk']),
+  description: z.string().optional(),
+  command: z.string().nullable().optional(),
+  args: z.array(z.string()).optional(),
+  model_id: z.string().nullable().optional(),
+  probe_mcp: z.boolean().optional(),
+});
+
+const ProbeMcpBodySchema = z.object({
+  command: z.string().min(1),
+  args: z.array(z.string()).optional(),
+});
+
+const CreateHarnessBodySchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  targetPath: z.string().min(1),
+  providerId: z.string().min(1),
+  mcpPluginIds: z.array(z.string()).optional(),
+  autonomyRequired: z.enum(['A0', 'A1', 'A2', 'A3', 'A4']).optional(),
+  promptTemplate: z.string().optional(),
+  evaluators: z.array(EvaluatorSpecSchema).optional(),
+});
+
+const StartRunBodySchema = z.object({
+  harnessId: z.string().min(1),
+  promptOverride: z.string().optional(),
+  providerOverride: z.string().optional(),
+  deterministicOnly: z.boolean().optional(),
+  runEvaluators: z.boolean().optional(),
+});
+
+export function createWorkbenchHttpServer(
+  runtime: WorkbenchRuntime,
+  distDir: string,
+  platform?: PlatformEngine,
+) {
   return createServer(async (req, res) => {
     setCorsHeaders(res);
 
@@ -163,9 +213,15 @@ export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: st
       });
       res.write(`event: snapshot\ndata: ${JSON.stringify(runtime.getSnapshot())}\n\n`);
 
-      const unsubscribe = runtime.subscribe((event, snapshot) => {
+      const unsubscribeRuntime = runtime.subscribe((event, snapshot) => {
         res.write(`event: audit\ndata: ${JSON.stringify({ event, snapshot })}\n\n`);
       });
+
+      const unsubscribePlatform = platform
+        ? platform.subscribe((eventType, payload) => {
+            res.write(`event: ${eventType}\ndata: ${JSON.stringify(payload)}\n\n`);
+          })
+        : () => {};
 
       const keepAlive = setInterval(() => {
         res.write(': keepalive\n\n');
@@ -173,9 +229,88 @@ export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: st
 
       req.on('close', () => {
         clearInterval(keepAlive);
-        unsubscribe();
+        unsubscribeRuntime();
+        unsubscribePlatform();
       });
       return;
+    }
+
+    // Platform Engine GET & DELETE routes
+    if (platform && pathname.startsWith('/api/platform/')) {
+      try {
+        if (req.method === 'GET' && pathname === '/api/platform/providers') {
+          sendJson(res, 200, {
+            providers: platform.store.listProviders(),
+            active_runs: platform.getActiveRunCount(),
+          });
+          return;
+        }
+
+        if (req.method === 'DELETE' && pathname.startsWith('/api/platform/providers/')) {
+          const id = decodeURIComponent(pathname.slice('/api/platform/providers/'.length));
+          const deleted = platform.store.deleteProvider(id);
+          sendJson(res, deleted ? 200 : 404, {
+            ok: deleted,
+            providers: platform.store.listProviders(),
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/platform/harnesses') {
+          sendJson(res, 200, { harnesses: platform.store.listHarnesses() });
+          return;
+        }
+
+        if (
+          req.method === 'GET' &&
+          pathname.startsWith('/api/platform/harnesses/') &&
+          pathname.endsWith('/export')
+        ) {
+          const id = decodeURIComponent(
+            pathname.slice('/api/platform/harnesses/'.length, -'/export'.length),
+          );
+          const harness = platform.store.getHarness(id);
+          if (!harness) {
+            sendJson(res, 404, { ok: false, code: 'E_HARNESS_NOT_FOUND', message: 'Harness not found' });
+            return;
+          }
+          sendJson(res, 200, exportPortableHarness(harness));
+          return;
+        }
+
+        if (req.method === 'DELETE' && pathname.startsWith('/api/platform/harnesses/')) {
+          const id = decodeURIComponent(pathname.slice('/api/platform/harnesses/'.length));
+          const deleted = platform.store.deleteHarness(id);
+          sendJson(res, deleted ? 200 : 404, {
+            ok: deleted,
+            harnesses: platform.store.listHarnesses(),
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/platform/runs') {
+          sendJson(res, 200, {
+            runs: platform.store.listRuns(60),
+            active_runs: platform.getActiveRunCount(),
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname.startsWith('/api/platform/runs/')) {
+          const id = decodeURIComponent(pathname.slice('/api/platform/runs/'.length));
+          const run = platform.store.getRun(id);
+          if (!run) {
+            sendJson(res, 404, { ok: false, code: 'E_RUN_NOT_FOUND', message: 'Run not found' });
+            return;
+          }
+          sendJson(res, 200, { run, logs: platform.store.listRunLogs(id) });
+          return;
+        }
+      } catch (err) {
+        const info = extractErrorPayload(err);
+        sendJson(res, 400, { ok: false, code: info.code, message: info.message });
+        return;
+      }
     }
 
     if (req.method === 'POST' && pathname.startsWith('/api/')) {
@@ -189,6 +324,139 @@ export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: st
       }
 
       try {
+        if (platform && pathname === '/api/platform/providers/refresh') {
+          const providers = await platform.refreshProviders();
+          sendJson(res, 200, { providers });
+          return;
+        }
+
+        if (platform && pathname === '/api/platform/providers/probe-mcp') {
+          const parsed = ProbeMcpBodySchema.parse(body);
+          const probe = await probeMcpStdioServer(parsed.command, parsed.args ?? []);
+          sendJson(res, 200, probe);
+          return;
+        }
+
+        if (platform && pathname === '/api/platform/providers') {
+          const parsed = RegisterProviderBodySchema.parse(body);
+          const id =
+            parsed.id?.trim() ||
+            `ext-${parsed.name.replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase()}-${String(Date.now()).slice(-4)}`;
+          let tools: Array<{ name: string; description?: string }> = [];
+          let status = ProviderStatusSchema.parse('READY');
+
+          if (parsed.kind === 'mcp-stdio' && parsed.probe_mcp && parsed.command) {
+            const probe = await probeMcpStdioServer(parsed.command, parsed.args ?? []);
+            tools = probe.tools;
+            status = probe.ok ? 'READY' : 'ERROR';
+          } else if (parsed.kind === 'vercel-ai-sdk') {
+            const hasAuth = Boolean(
+              process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN,
+            );
+            status = hasAuth ? 'READY' : 'STANDBY';
+          }
+
+          const bridge = runtime.getGovernanceBridge();
+          const digest = bridge.digestCanonical(
+            { id, kind: parsed.kind, command: parsed.command, args: parsed.args, model_id: parsed.model_id },
+            'ir-bundle',
+          );
+          const record = {
+            id,
+            name: parsed.name.trim(),
+            kind: parsed.kind,
+            description:
+              parsed.description?.trim() ||
+              (parsed.kind === 'mcp-stdio'
+                ? `External MCP stdio server (${parsed.command ?? ''})`
+                : parsed.kind === 'vercel-ai-sdk'
+                  ? `Vercel AI SDK model (${parsed.model_id ?? ''})`
+                  : `Custom CLI runner (${parsed.command ?? ''})`),
+            command: parsed.command ?? null,
+            args: parsed.args ?? [],
+            model_id: parsed.model_id ?? null,
+            auth_mode: parsed.kind === 'vercel-ai-sdk' ? ('byok' as const) : ('local' as const),
+            status,
+            version: tools.length > 0 ? `${tools.length} MCP tools` : 'custom',
+            tools,
+            builtin: false,
+            s14_digest_hex: digest,
+            updated_at: Date.now(),
+          };
+          platform.store.upsertProvider(record);
+          bridge.recordAuditEvent({
+            eventId: 'OC-EVT-EXT-REGISTERED',
+            subsystem: 'S14',
+            summary: `Registered external plugin ${record.name} (${record.kind})`,
+            payload: { provider_id: record.id, kind: record.kind, status: record.status },
+            digestHex: digest,
+          });
+          sendJson(res, 200, { provider: record, providers: platform.store.listProviders() });
+          return;
+        }
+
+        if (platform && pathname === '/api/platform/inspect-project') {
+          const targetPath = typeof body.targetPath === 'string' ? body.targetPath : '.';
+          const profile = await inspectTargetProject(targetPath);
+          const suggested_evaluators = buildDefaultEvaluators(profile);
+          sendJson(res, 200, { profile, suggested_evaluators });
+          return;
+        }
+
+        if (platform && pathname === '/api/platform/harnesses') {
+          const parsed = CreateHarnessBodySchema.parse(body);
+          const harness = await createHarnessFromProject(
+            {
+              id: parsed.id,
+              name: parsed.name,
+              description: parsed.description,
+              targetPath: parsed.targetPath,
+              providerId: parsed.providerId,
+              mcpPluginIds: parsed.mcpPluginIds,
+              autonomyRequired: parsed.autonomyRequired,
+              promptTemplate: parsed.promptTemplate,
+              evaluators: parsed.evaluators,
+            },
+            runtime.getGovernanceBridge(),
+          );
+          platform.saveHarness(harness);
+          sendJson(res, 200, { harness, harnesses: platform.store.listHarnesses() });
+          return;
+        }
+
+        if (platform && pathname === '/api/platform/runs') {
+          const parsed = StartRunBodySchema.parse(body);
+          const { run } = platform.startRun(parsed);
+          sendJson(res, 200, { run });
+          return;
+        }
+
+        if (
+          platform &&
+          pathname.startsWith('/api/platform/runs/') &&
+          pathname.endsWith('/abort')
+        ) {
+          const id = decodeURIComponent(
+            pathname.slice('/api/platform/runs/'.length, -'/abort'.length),
+          );
+          const aborted = platform.abortRun(id);
+          sendJson(res, aborted ? 200 : 404, { ok: aborted, run: platform.store.getRun(id) });
+          return;
+        }
+
+        if (
+          platform &&
+          pathname.startsWith('/api/platform/runs/') &&
+          pathname.endsWith('/evaluate')
+        ) {
+          const id = decodeURIComponent(
+            pathname.slice('/api/platform/runs/'.length, -'/evaluate'.length),
+          );
+          const run = await platform.reevaluateRun(id);
+          sendJson(res, 200, { run, logs: platform.store.listRunLogs(id) });
+          return;
+        }
+
         if (pathname === '/api/surface/coord') {
           const coord: BrlcCoord = {
             brand: String(body.brand ?? 'objectcore.ai'),
@@ -227,7 +495,11 @@ export function createWorkbenchHttpServer(runtime: WorkbenchRuntime, distDir: st
 
         if (pathname === '/api/control/breaker/trip') {
           const reasonCode = typeof body.reasonCode === 'string' ? body.reasonCode : undefined;
-          sendJson(res, 200, runtime.tripCircuitBreaker(reasonCode));
+          const snap = runtime.tripCircuitBreaker(reasonCode);
+          if (platform) {
+            platform.abortAllActiveRuns(reasonCode ?? 'Global Circuit Breaker tripped');
+          }
+          sendJson(res, 200, snap);
           return;
         }
 
@@ -296,12 +568,17 @@ async function main() {
   const port = Number(process.env.PORT ?? 4173);
 
   const runtime = await createWorkbenchRuntime(repoRoot);
-  const server = createWorkbenchHttpServer(runtime, distDir);
+  const platform = new PlatformEngine(repoRoot, runtime.getGovernanceBridge());
+  await platform.init();
+
+  const server = createWorkbenchHttpServer(runtime, distDir, platform);
 
   server.listen(port, () => {
     const snap = runtime.getSnapshot();
+    const providers = platform.store.listProviders().filter((p) => p.status === 'READY').length;
+    const harnesses = platform.store.listHarnesses().length;
     console.log(
-      `[objectcore-workbench] listening on http://localhost:${port} | genesis=${snap.genesis_stage} | subsystems=${snap.subsystems.length} | dossier=${snap.dossier.dossier_id}`
+      `[objectcore-workbench] listening on http://localhost:${port} | genesis=${snap.genesis_stage} | subsystems=${snap.subsystems.length} | providers=${providers} | harnesses=${harnesses} | db=${platform.store.dbPath}`,
     );
   });
 }

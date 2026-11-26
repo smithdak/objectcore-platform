@@ -5,6 +5,7 @@ workbench/node_modules/
 workbench/dist/
 workbench/dist-server/
 .turbo/
+.objectcore/
 coverage/
 *.tsbuildinfo
 .DS_Store

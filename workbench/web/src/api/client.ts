@@ -181,6 +181,8 @@ export function subscribeEvents(
   onAudit: (payload: { event: AuditEventRecord; snapshot: WorkbenchSnapshot }) => void,
   onSnapshot?: (snapshot: WorkbenchSnapshot) => void,
   onError?: (error: Event) => void,
+  onPlatformUpdate?: (payload: Record<string, unknown>) => void,
+  onRunLog?: (payload: { run_id: string; entry: unknown }) => void,
 ): () => void {
   const source = new EventSource('/api/events');
 
@@ -211,8 +213,32 @@ export function subscribeEvents(
     }
   };
 
+  const handlePlatformUpdate = (msg: MessageEvent<string>) => {
+    if (!msg.data || !onPlatformUpdate) return;
+    try {
+      const parsed = JSON.parse(msg.data) as Record<string, unknown>;
+      onPlatformUpdate(parsed);
+    } catch {
+      // Ignore malformed frame
+    }
+  };
+
+  const handleRunLog = (msg: MessageEvent<string>) => {
+    if (!msg.data || !onRunLog) return;
+    try {
+      const parsed = JSON.parse(msg.data) as { run_id?: string; entry?: unknown };
+      if (parsed?.run_id && parsed.entry) {
+        onRunLog({ run_id: parsed.run_id, entry: parsed.entry });
+      }
+    } catch {
+      // Ignore malformed frame
+    }
+  };
+
   source.addEventListener('audit', handleAudit as EventListener);
   source.addEventListener('snapshot', handleSnapshot as EventListener);
+  source.addEventListener('platform_update', handlePlatformUpdate as EventListener);
+  source.addEventListener('run_log', handleRunLog as EventListener);
 
   if (onError) {
     source.addEventListener('error', onError);
@@ -221,6 +247,8 @@ export function subscribeEvents(
   return () => {
     source.removeEventListener('audit', handleAudit as EventListener);
     source.removeEventListener('snapshot', handleSnapshot as EventListener);
+    source.removeEventListener('platform_update', handlePlatformUpdate as EventListener);
+    source.removeEventListener('run_log', handleRunLog as EventListener);
     if (onError) {
       source.removeEventListener('error', onError);
     }

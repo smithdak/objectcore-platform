@@ -485,7 +485,7 @@ export function TopTelemetryRibbon({
           type="button"
           className="oc-autonomy-chip"
           style={{ ...autonomyStyle, cursor: onNavigate ? 'pointer' : 'default' }}
-          onClick={() => onNavigate?.('mission-control')}
+          onClick={() => onNavigate?.('approvals')}
           title={`AI Autonomy Tier ${snapshot.autonomy_tier} (Max Safe Ceiling ${snapshot.autonomy_ceiling}) — click to adjust`}
         >
           <span>Autonomy:</span>

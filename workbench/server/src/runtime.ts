@@ -4154,6 +4154,55 @@ export async function createWorkbenchRuntime(repoRoot: string): Promise<Workbenc
     stepCutover,
     runCompanyAction,
     stepExtensionHotSwap,
+    getGovernanceBridge() {
+      const digestCanonical = (payload: unknown, domain = 'ir-bundle'): string => {
+        const res = m.cryptoProofs.ComputeCanonicalDigest({
+          alg: 'blake3-256',
+          domain,
+          profile: 'OC-CANON-JSON-v1',
+          value: payload,
+        });
+        return String(res.digest_hex);
+      };
+
+      return {
+        getAutonomyTier: () => autonomyTier,
+        getBreakerState: () => breakerState,
+        getBreakerReason: () => breakerReason,
+        digestCanonical,
+        signRunReceipt: ({ runId, runPayload, evalPayload }) => {
+          const runDigestObj = m.cryptoProofs.ComputeCanonicalDigest({
+            alg: 'blake3-256',
+            domain: 'proof-leaf',
+            profile: 'OC-CANON-JSON-v1',
+            value: runPayload,
+          });
+          const evalDigestObj = m.cryptoProofs.ComputeCanonicalDigest({
+            alg: 'blake3-256',
+            domain: 'proof-leaf',
+            profile: 'OC-CANON-JSON-v1',
+            value: evalPayload,
+          });
+          const sig = m.cryptoProofs.signDigestEd25519(
+            evalDigestObj,
+            u.verifier.principal,
+            u.verifier.kp.privateKeyHex,
+          );
+          return {
+            receipt_id: `rcpt:${runId}`,
+            run_digest_hex: String(runDigestObj.digest_hex),
+            eval_digest_hex: String(evalDigestObj.digest_hex),
+            signer_id: String(u.verifier.principal.id),
+            signature_hex: String(sig.signature_hex),
+            issued_at_ms: Date.now(),
+          };
+        },
+        recordAuditEvent: ({ eventId, subsystem, summary, payload, digestHex }) => {
+          txCounter += 1;
+          recordAndBroadcast(eventId, subsystem, 'exactly-once-ledger', summary, payload, digestHex);
+        },
+      };
+    },
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

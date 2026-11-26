@@ -1,31 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useSelector } from '@tanstack/react-store';
 import { AlertTriangle, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import {
-  fetchSnapshot,
   resetBreaker,
   setCoord,
   subscribeEvents,
   tripBreaker,
   WorkbenchApiError,
 } from './api/client.js';
+import type { RunLogEntry } from './api/platformTypes.js';
+import { queryClient, useRunsQuery, useSnapshotQuery } from './api/queries.js';
 import type { BrlcCoord, WorkbenchSnapshot, WorkbenchViewId } from './api/types.js';
 import { AuditLedgerDrawer } from './components/AuditLedgerDrawer.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { SidebarRail, WORKBENCH_NAV_ITEMS } from './components/SidebarRail.js';
 import { TopTelemetryRibbon } from './components/TopTelemetryRibbon.js';
-import { CommandOverviewView } from './views/command/CommandOverviewView.js';
-import { CompanyTeamsView } from './views/company/CompanyTeamsView.js';
-import { DualSurfaceView } from './views/dual-surface/DualSurfaceView.js';
-import { ExtensionHotSwapView } from './views/extensions/ExtensionHotSwapView.js';
-import { MigrationWorkbenchView } from './views/migration/MigrationWorkbenchView.js';
-import { MissionControlView } from './views/mission-control/MissionControlView.js';
-
-interface OperatorAlert {
-  id: number;
-  kind: 'error' | 'info';
-  code?: string;
-  message: string;
-}
+import {
+  appendStreamLog,
+  dismissStudioAlert,
+  pushStudioAlert,
+  studioStore,
+} from './store/studioStore.js';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -38,65 +34,71 @@ function isEditableElement(target: EventTarget | null): boolean {
   );
 }
 
-export function App() {
-  const [snapshot, setSnapshot] = useState<WorkbenchSnapshot | null>(null);
-  const [activeView, setActiveView] = useState<WorkbenchViewId>('overview');
+const VIEW_TO_PATH: Record<WorkbenchViewId, '/' | '/runs' | '/providers' | '/approvals' | '/legacy'> = {
+  harnesses: '/',
+  runs: '/runs',
+  providers: '/providers',
+  approvals: '/approvals',
+  legacy: '/legacy',
+  overview: '/legacy',
+  'mission-control': '/approvals',
+  'dual-surface': '/legacy',
+  migration: '/legacy',
+  company: '/legacy',
+  extensions: '/legacy',
+};
+
+export function AppShell() {
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  const snapshotQuery = useSnapshotQuery();
+  const runsQuery = useRunsQuery();
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [fatalError, setFatalError] = useState<string | null>(null);
-  const [sseState, setSseState] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
-  const [alert, setAlert] = useState<OperatorAlert | null>(null);
+
+  const sseState = useSelector(studioStore, (s) => s.sseState);
+  const alert = useSelector(studioStore, (s) => s.alert);
   const workspaceRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     workspaceRef.current?.scrollTo({ top: 0 });
-  }, [activeView]);
-
-  const pushAlert = useCallback((kind: 'error' | 'info', message: string, code?: string) => {
-    setAlert({ id: Date.now(), kind, code, message });
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
-    if (!alert) return;
-    const timer = window.setTimeout(() => {
-      setAlert((prev) => (prev?.id === alert.id ? null : prev));
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [alert]);
-
-  const loadInitialSnapshot = useCallback(async () => {
-    try {
-      setFatalError(null);
-      const initial = await fetchSnapshot();
-      setSnapshot(initial);
-    } catch (err) {
-      setFatalError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to reach ObjectCore Workbench runtime server.',
-      );
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadInitialSnapshot();
-
     const unsubscribe = subscribeEvents(
       ({ snapshot: nextSnap }) => {
-        setSseState('live');
-        setSnapshot(nextSnap);
+        studioStore.setState((prev) => ({ ...prev, sseState: 'live' }));
+        queryClient.setQueryData(['snapshot'], nextSnap);
       },
       (initialSnap) => {
-        setSseState('live');
-        setSnapshot(initialSnap);
+        studioStore.setState((prev) => ({ ...prev, sseState: 'live' }));
+        queryClient.setQueryData(['snapshot'], initialSnap);
       },
       () => {
-        setSseState('reconnecting');
+        studioStore.setState((prev) => ({ ...prev, sseState: 'reconnecting' }));
+      },
+      () => {
+        void queryClient.invalidateQueries({ queryKey: ['platform'] });
+      },
+      (payload) => {
+        if (payload.run_id && payload.entry) {
+          appendStreamLog(payload.run_id, payload.entry as RunLogEntry);
+        }
       },
     );
 
     return unsubscribe;
-  }, [loadInitialSnapshot]);
+  }, []);
+
+  const handleSelectView = useCallback(
+    (view: WorkbenchViewId) => {
+      const to = VIEW_TO_PATH[view] ?? '/';
+      void navigate({ to });
+    },
+    [navigate],
+  );
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -112,90 +114,88 @@ export function App() {
       const matched = WORKBENCH_NAV_ITEMS.find((item) => item.shortcut === event.key);
       if (matched) {
         event.preventDefault();
-        setActiveView(matched.id);
+        void navigate({ to: matched.path });
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [paletteOpen]);
+  }, [navigate, paletteOpen]);
 
   const handleSnapshotUpdate = useCallback((next: WorkbenchSnapshot) => {
-    setSnapshot(next);
+    queryClient.setQueryData(['snapshot'], next);
   }, []);
 
-  const handleChangeCoord = useCallback(
-    async (coord: BrlcCoord) => {
-      setBusy(true);
-      try {
+  const handleChangeCoord = useCallback(async (coord: BrlcCoord) => {
+    setBusy(true);
+    try {
       const updated = await setCoord(coord);
-      setSnapshot(updated);
-      pushAlert(
+      queryClient.setQueryData(['snapshot'], updated);
+      pushStudioAlert(
         'info',
         `Switched coordinate to ${coord.brand} · ${coord.region}/${coord.locale} (${coord.channel}).`,
         'BRLC_UPDATED',
       );
-      } catch (err) {
-        if (err instanceof WorkbenchApiError) {
-          if (err.snapshot) setSnapshot(err.snapshot);
-          pushAlert('error', err.message, err.code);
-        } else {
-          pushAlert(
-            'error',
-            err instanceof Error ? err.message : 'Failed to switch BRLC coordinate',
-          );
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [pushAlert],
-  );
-
-  const handleTripBreaker = useCallback(
-    async (reason?: string) => {
-      setBusy(true);
-      try {
-        const updated = await tripBreaker(reason);
-        setSnapshot(updated);
-        pushAlert('info', 'Global Circuit Breaker tripped — autonomy clamped to A0.');
-      } catch (err) {
-        if (err instanceof WorkbenchApiError) {
-          if (err.snapshot) setSnapshot(err.snapshot);
-          pushAlert('error', err.message, err.code);
-        } else {
-          pushAlert(
-            'error',
-            err instanceof Error ? err.message : 'Failed to trip circuit breaker',
-          );
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [pushAlert],
-  );
-
-  const handleResetBreaker = useCallback(async () => {
-    setBusy(true);
-    try {
-      const updated = await resetBreaker('human');
-      setSnapshot(updated);
-      pushAlert('info', 'HUMAN_ROOT quorum verified — Circuit Breaker restored to ARMED_NOMINAL.');
     } catch (err) {
       if (err instanceof WorkbenchApiError) {
-        if (err.snapshot) setSnapshot(err.snapshot);
-        pushAlert('error', err.message, err.code);
+        if (err.snapshot) queryClient.setQueryData(['snapshot'], err.snapshot);
+        pushStudioAlert('error', err.message, err.code);
       } else {
-        pushAlert(
+        pushStudioAlert(
           'error',
-          err instanceof Error ? err.message : 'Failed to reset circuit breaker',
+          err instanceof Error ? err.message : 'Failed to switch BRLC coordinate',
         );
       }
     } finally {
       setBusy(false);
     }
-  }, [pushAlert]);
+  }, []);
+
+  const handleTripBreaker = useCallback(async (reason?: string) => {
+    setBusy(true);
+    try {
+      const updated = await tripBreaker(reason);
+      queryClient.setQueryData(['snapshot'], updated);
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'runs'] });
+      pushStudioAlert('info', 'Global Kill Switch engaged — autonomy clamped to A0 & active runs halted.');
+    } catch (err) {
+      if (err instanceof WorkbenchApiError) {
+        if (err.snapshot) queryClient.setQueryData(['snapshot'], err.snapshot);
+        pushStudioAlert('error', err.message, err.code);
+      } else {
+        pushStudioAlert(
+          'error',
+          err instanceof Error ? err.message : 'Failed to trip kill switch',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const handleResetBreaker = useCallback(async () => {
+    setBusy(true);
+    try {
+      const updated = await resetBreaker('human');
+      queryClient.setQueryData(['snapshot'], updated);
+      pushStudioAlert('info', 'Human quorum verified — Kill Switch restored to ARMED_NOMINAL.');
+    } catch (err) {
+      if (err instanceof WorkbenchApiError) {
+        if (err.snapshot) queryClient.setQueryData(['snapshot'], err.snapshot);
+        pushStudioAlert('error', err.message, err.code);
+      } else {
+        pushStudioAlert(
+          'error',
+          err instanceof Error ? err.message : 'Failed to reset kill switch',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const snapshot = snapshotQuery.data;
+  const fatalError = snapshotQuery.error instanceof Error ? snapshotQuery.error.message : null;
 
   if (!snapshot) {
     return (
@@ -231,13 +231,13 @@ export function App() {
             <span className="oc-heading" style={{ fontSize: 15 }}>
               {fatalError
                 ? 'OBJECTCORE RUNTIME UNREACHABLE'
-                : 'INITIALIZING OBJECTCORE L0–L4 KERNEL…'}
+                : 'INITIALIZING OBJECTCORE STUDIO…'}
             </span>
           </div>
 
           <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
             {fatalError ??
-              'Executing Genesis Boot Sequence across 26 subsystems, verifying BLAKE3 trust anchors, and hydrating Dual-Surface IR.'}
+              'Booting 26 ObjectCore subsystems, discovering local subscription CLIs, and opening SQLite store.'}
           </p>
 
           {fatalError ? (
@@ -245,7 +245,7 @@ export function App() {
               <button
                 type="button"
                 className="oc-btn oc-btn--primary oc-btn--sm"
-                onClick={() => void loadInitialSnapshot()}
+                onClick={() => void snapshotQuery.refetch()}
               >
                 <RefreshCw size={13} />
                 Retry Connection
@@ -265,18 +265,17 @@ export function App() {
         onChangeCoord={handleChangeCoord}
         onTripBreaker={handleTripBreaker}
         onResetBreaker={handleResetBreaker}
-        onNavigate={setActiveView}
+        onNavigate={handleSelectView}
         busy={busy}
       />
 
       <div className="oc-shell-body">
         <SidebarRail
-          activeView={activeView}
-          onSelectView={setActiveView}
+          activePath={pathname}
+          onSelectPath={(path) => void navigate({ to: path })}
           onOpenCommandPalette={() => setPaletteOpen(true)}
           subsystems={snapshot.subsystems}
-          contractCount={46}
-          frontierEpoch={snapshot.frontier_epoch}
+          activeRuns={runsQuery.data?.active_runs ?? 0}
         />
 
         <main ref={workspaceRef} className="oc-workspace" aria-live="polite">
@@ -341,7 +340,7 @@ export function App() {
               <button
                 type="button"
                 className="oc-btn oc-btn--xs oc-btn--ghost"
-                onClick={() => setAlert(null)}
+                onClick={dismissStudioAlert}
                 aria-label="Dismiss notification"
               >
                 <X size={12} />
@@ -350,50 +349,7 @@ export function App() {
           ) : null}
 
           <div className="oc-workspace-inner">
-            {activeView === 'overview' ? (
-              <CommandOverviewView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-                onNavigate={setActiveView}
-              />
-            ) : null}
-
-            {activeView === 'mission-control' ? (
-              <MissionControlView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-              />
-            ) : null}
-
-            {activeView === 'dual-surface' ? (
-              <DualSurfaceView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-                busy={busy}
-              />
-            ) : null}
-
-            {activeView === 'migration' ? (
-              <MigrationWorkbenchView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-              />
-            ) : null}
-
-            {activeView === 'company' ? (
-              <CompanyTeamsView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-                busy={busy}
-              />
-            ) : null}
-
-            {activeView === 'extensions' ? (
-              <ExtensionHotSwapView
-                snapshot={snapshot}
-                onSnapshotUpdate={handleSnapshotUpdate}
-              />
-            ) : null}
+            <Outlet />
           </div>
 
           {sseState === 'reconnecting' ? (
@@ -423,7 +379,7 @@ export function App() {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onSelectView={setActiveView}
+        onSelectView={handleSelectView}
         onSnapshotUpdate={handleSnapshotUpdate}
         breakerState={snapshot.breaker_state}
         currentCoord={snapshot.coord}
@@ -431,3 +387,5 @@ export function App() {
     </div>
   );
 }
+
+export { AppShell as App };

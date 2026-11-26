@@ -1,3 +1,5 @@
+import type { GovernanceBridge } from './platform/types.js';
+
 export type AutonomyTier = 'A0' | 'A1' | 'A2' | 'A3' | 'A4';
 export type BlastRadiusTier = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type BreakerState = 'ARMED_NOMINAL' | 'TRIPPED_FROZEN';
@@ -263,4 +265,5 @@ export interface WorkbenchRuntime {
   stepCutover(action: CutoverAction): WorkbenchSnapshot;
   runCompanyAction(params: { team?: string; action: string }): Promise<WorkbenchSnapshot>;
   stepExtensionHotSwap(params: { action: HotSwapAction; targetLayer?: number; extensionId?: string }): WorkbenchSnapshot;
+  getGovernanceBridge(): GovernanceBridge;
 }

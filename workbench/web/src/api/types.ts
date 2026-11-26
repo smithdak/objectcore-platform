@@ -240,6 +240,11 @@ export interface WorkbenchSnapshot {
 }
 
 export type WorkbenchViewId =
+  | 'harnesses'
+  | 'runs'
+  | 'providers'
+  | 'approvals'
+  | 'legacy'
   | 'overview'
   | 'mission-control'
   | 'dual-surface'

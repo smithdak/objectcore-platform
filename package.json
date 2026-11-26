@@ -17,6 +17,7 @@
     "verify-boundaries": "node tooling/@objectcore/eslint-boundaries/dist/cli.js --root .",
     "verify-spec": "node tooling/@objectcore/spec-verifier/dist/cli.js all --target .",
     "codegen": "node tooling/@objectcore/contract-codegen/dist/cli.js --root .",
+    "oc": "pnpm --dir workbench oc",
     "studio:build": "pnpm --dir workbench build",
     "studio": "pnpm --dir workbench start"
   },
